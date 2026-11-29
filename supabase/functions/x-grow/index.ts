@@ -307,10 +307,9 @@ async function llm(prompts: string[]): Promise<string[]> {
 // on the day at 4:30 PM IST the placeholder is filled with a post written from that day's material.
 const PLACEHOLDER = "(Written for you on ";
 const DAILY_SLOTS: { slot: string; time: string; funnel: string; days: number[]; what: string }[] = [
-  { slot: "AI tool", time: "5:45 PM", funnel: "Reach", days: [0, 1, 2, 3, 4, 5, 6], what: "a new AI tool or workflow founders can use to get customers, with how to use it" },
-  { slot: "News", time: "6:30 PM", funnel: "Reach", days: [0, 1, 2, 3, 4, 5, 6], what: "the biggest AI or startup story of that day, named in line 1" },
+  // (29 Nov, guide v3) AI tool and Shoutout posts got 1-5 views: gone. News is the Tue/Sat 10 PM experiment; the rest of the day is written weekly.
+  { slot: "News", time: "10:00 PM", funnel: "Reach", days: [2, 6], what: "the biggest AI or startup story of that day, named in line 1" },
   { slot: "Article", time: "8:30 PM", funnel: "Trust", days: [4], what: "a long X Article from our own playbook (post it with X's Articles button)" },
-  { slot: "Shoutout", time: "10:45 PM", funnel: "Reach", days: [1, 3, 5], what: "credit to a bigger GTM creator for their best post this week, quoting it" },
 ];
 const ARTICLE_TOPICS = [
   "How a seed-stage founder gets 10 buyer conversations a week from X",
