@@ -86,8 +86,11 @@ async function intake(c: Cfg) {
     const lt = [li.req, li.dm].filter(Boolean).map((x: string) => Date.parse(x)).filter((x: number) => !isNaN(x)), xd = xdm.get(String(l.x_handle ?? "").replace(/^@/, "").toLowerCase());
     const ts = [...lt, ...(xd && !isNaN(xd.at) ? [xd.at] : [])]; if (!ts.length) continue;
     const first = Math.min(...ts); if (first < since) continue;
-    const country = String(f.li_icp?.founder_country || f.li_icp?.hq_country || f.gtm?.intel?.hq?.v || "").trim();
-    if (!country || !c.countries.some((x) => country.toLowerCase().includes(x))) { notUs++; continue; }
+    // (1 Dec) a US company counts even if the founder lives elsewhere: check the company HQ too, not just the first country we have
+    const places = [f.li_icp?.hq_country, f.gtm?.intel?.hq?.v, f.li_icp?.founder_country].map((x) => String(x ?? "").trim()).filter(Boolean);
+    const isUs = (x: string) => c.countries.some((k) => x.toLowerCase().includes(k)) || /,\s*(ca|ny|ma|wa|tx|fl|il|co|ga|nc|va|pa|nj|or|ut|az|mn|md|oh|mi|dc)\b/i.test(x) || /\b(san francisco|new york|nyc|bay area|silicon valley|palo alto|seattle|boston|austin|los angeles|chicago|miami|denver)\b/i.test(x);
+    const country = places.find(isUs) ?? "";
+    if (!country) { notUs++; continue; }
     const co = String(l.company ?? "").trim(); if (!co || /^unknown$/i.test(co) || !M.firstNameOf(l.name)) continue;
     const key = M.companyKey(co); if (!key) continue;
     const via = [li.req ? "LinkedIn invite" : li.dm ? "LinkedIn DM" : "", xd ? "X DM" : ""].filter(Boolean).join(" + ");
