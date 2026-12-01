@@ -821,6 +821,11 @@ function pgEmail(){
   if(E.loaded&&!E.loading&&Date.now()<(V.emFastUntil||0)&&(E.leads||[]).some(r=>/^(new|found)$/.test(r.stage))){const el=Date.now()-E.at;if(el>4000)AK.emLoad(true);else setTimeout(schedule,4100-el);}   /* (25 Nov, egress) quick refresh only for 3 minutes after an Approve, changed rows only */   /* people being looked up: refresh every ~3s so they move the moment the bot is done */
   const rows=E.leads||[],open=V.emOpen&&rows.find(r=>r.id===V.emOpen),st=E.stats||{},cfg=E.cfg||{},paused=cfg.paused!==false;
   if(open)return emDetail(open);
+  /* (2 Dec) tabs: the board, every email sent per US sending day, and who is due next */
+  {const nyT=emLocal('America/New_York').date,sentT=(E.events||[]).filter(e=>e.kind==='sent'&&emLocal('America/New_York',new Date(e.at)).date===nyT).length,dueN=rows.filter(r=>/^(approved|active)$/.test(r.stage)&&r.next_due).length;
+   h+='<div style="margin-top:12px">'+tabsBar('emTab',[['board','Board'],['sent','Sent emails',sentT],['next','Up next',dueN]])+'</div>';
+   if(V.f.emTab==='sent')return h+emSentTab(E,rows);
+   if(V.f.emTab==='next')return h+emNextTab(E,rows);}
   const cap=(st.cap||{});
   const rep=rows.filter(r=>r.stage==='replied').sort((a,b)=>String(b.replied_at||'').localeCompare(String(a.replied_at||'')));
   if(rep.length)h+='<div class="card" style="margin-top:12px;padding:12px 14px;border:1px solid #F5C2BC;background:#FFF5F4"><b style="color:#C2392F">🔥 '+rep.length+' '+(rep.length===1?'person':'people')+' replied by email: your move</b><div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">'+rep.slice(0,8).map(r=>'<div style="cursor:pointer;font-size:13px"'+act(()=>{V.emOpen=r.id;V.emE=null;schedule();})+'><b>'+esc(r.name)+'</b>'+(r.company?' · '+esc(r.company):'')+' <span class="note">'+esc(emDay(r.replied_at))+' · to '+esc(r.inbox||'')+'</span><div class="note">“'+esc(String(r.reply_text||'').slice(0,160))+'”</div></div>').join('')+'</div></div>';
@@ -856,6 +861,43 @@ function emMonthly(E){
       +'<td style="'+td+';background:var(--soft,rgba(0,0,0,.03))">'+cell(sum('sent'),sum('first_emails'))+'</td><td style="'+td+'">'+sum('replies')+'</td><td style="'+td+'">'+sum('bounces')+'</td></tr>';}).join('');
   return '<div class="card sec-b" style="margin-top:12px;padding:0;overflow-x:auto"><div style="padding:10px 12px 0"><b>Emails sent per month</b> <span class="note">· per inbox, US Eastern months, first emails and follow-ups</span></div>'
     +'<table style="width:100%;border-collapse:collapse;font-size:13px;min-width:720px"><thead><tr style="text-align:left;color:var(--muted)"><th style="'+td+'">Month</th>'+boxes.map(a=>'<th style="'+td+'">'+esc(a.replace(/^emily@/,''))+'</th>').join('')+'<th style="'+td+'">Total</th><th style="'+td+'">Replies</th><th style="'+td+'">Bounces</th></tr></thead><tbody>'+body+'</tbody></table></div>';
+}
+const emIST=x=>new Date(x).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'numeric',minute:'2-digit'});
+const emTheir=(x,tz)=>{try{return new Date(x).toLocaleTimeString('en-US',{timeZone:tz||'America/New_York',hour:'numeric',minute:'2-digit'})+' '+String(tz||'America/New_York').split('/').pop().replace('_',' ');}catch(e){return '';}};
+const emStepName=k=>k===1?'Email 1 (first)':'Email '+k+' (follow-up '+(k-1)+')';
+const emDayLabel=d=>{const [y,m,dd]=d.split('-').map(Number);return new Date(y,m-1,dd).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});};
+/* Sent emails: one US sending day at a time (8am to 5pm in the US = 6:30pm to ~3:30am IST, so a day spans two Indian dates) */
+function emSentTab(E,rows){
+  const byId=Object.fromEntries(rows.map(r=>[r.id,r])),cap=((E.stats||{}).cap||{}).cap||5,boxes=[...new Set((E.inboxes||[]).map(b=>b.addr))].sort();
+  const ev=(E.events||[]).filter(e=>e.kind==='sent').map(e=>({...e,day:emLocal('America/New_York',new Date(e.at)).date})).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+  const today=emLocal('America/New_York').date,days=[...new Set([today,...ev.map(e=>e.day)])].sort().reverse().slice(0,10),day=days.includes(V.f.emDay)?V.f.emDay:today;
+  const list=ev.filter(e=>e.day===day),td='padding:8px 12px;vertical-align:top';
+  let h='<div class="chips" style="margin-top:12px">'+days.map(d=>{const n=ev.filter(e=>e.day===d).length;return '<button type="button" class="chip'+(d===day?' on':'')+'"'+act(()=>{V.f.emDay=d;schedule();})+'>'+esc(d===today?'Today (US day)':emDayLabel(d))+' <span class="faint">'+n+'</span></button>';}).join('')+'</div>';
+  h+='<div class="stats strip" style="margin-top:10px">'+[['Sent',String(list.length),'of '+cap*boxes.length+' a day max'],['First emails',String(list.filter(e=>(e.step||1)===1).length),'new people'],['Follow-ups',String(list.filter(e=>(e.step||1)>1).length),'emails 2 to 7']].concat(boxes.map(b=>[b.replace(/^emily@/,''),list.filter(e=>e.inbox===b).length+' / '+cap,'this day']))
+    .map(([l,v,d])=>'<div class="stat"><div class="l">'+esc(l)+'</div><div class="v">'+esc(v)+'</div><div class="d">'+esc(d)+'</div></div>').join('')+'</div>';
+  if(!list.length)return h+'<div class="card note" style="margin-top:12px;padding:14px">'+(day===today?'Nothing sent yet this US day. Sending runs 8:00 to 17:00 in each person’s time zone, Monday to Friday (from 6:30pm IST for the East Coast, 9:30pm IST for the West Coast). See Up next for who goes first.':'Nothing was sent that day.')+'</div>';
+  h+='<div class="card sec-b" style="margin-top:12px;padding:0;overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:760px"><thead><tr style="text-align:left;color:var(--muted)"><th style="'+td+'">Time (IST)</th><th style="'+td+'">To</th><th style="'+td+'">Which email</th><th style="'+td+'">From inbox</th><th style="'+td+'">Status now</th></tr></thead><tbody>'
+    +list.map(e=>{const r=byId[e.email_lead_id]||{},col=(EM_COLS.find(c=>r.stage&&c[3](r))||[,''])[1];
+      return '<tr style="border-top:1px solid var(--line);cursor:pointer"'+act(()=>{if(r.id){V.emOpen=r.id;V.emE=null;schedule();}})+'><td style="'+td+';white-space:nowrap"><b>'+esc(emIST(e.at))+'</b><div class="note" style="font-size:11.5px">'+esc(emTheir(e.at,r.tz))+' their time</div></td>'
+        +'<td style="'+td+'"><b>'+esc(r.name||'Someone')+'</b>'+(r.company?' · '+esc(r.company):'')+'<div class="note" style="font-size:11.5px">'+esc((e.detail||{}).to||r.email||'')+'</div></td>'
+        +'<td style="'+td+';white-space:nowrap">'+esc(emStepName(e.step||1))+(r.subject?'<div class="note" style="font-size:11.5px">'+esc((e.step||1)>1?'Re: '+r.subject:r.subject)+'</div>':'')+'</td>'
+        +'<td style="'+td+'">'+esc(String(e.inbox||'').replace(/^emily@/,''))+'</td><td style="'+td+'">'+(r.stage==='replied'?'<b style="color:#C2392F">Replied</b>':esc(col))+'</td></tr>';}).join('')+'</tbody></table></div>';
+  return h;
+}
+/* Up next: everyone with an email queued, in date order, with why they are waiting */
+function emNextTab(E,rows){
+  const cap=((E.stats||{}).cap||{}).cap||5,boxes=[...new Set((E.inboxes||[]).map(b=>b.addr))].sort(),td='padding:8px 12px;vertical-align:top';
+  const q=rows.filter(r=>/^(approved|active)$/.test(r.stage)&&r.next_due).sort((a,b)=>String(a.next_due).localeCompare(String(b.next_due))||(b.next_step||1)-(a.next_step||1));
+  const dayOf=r=>emLocal('America/New_York',new Date(Math.max(Date.now(),ms(r.next_due)))).date,nextDay=q.length?dayOf(q[0]):'';
+  let h='<div class="note" style="margin-top:12px">Each inbox sends at most '+cap+' a day ('+cap*boxes.length+' across the '+boxes.length+'), follow-ups first, then new people (at most '+esc((E.cfg||{}).intake_per_day??3)+' new per inbox). Anyone over the limit goes the next business day.</div>';
+  h+='<div class="stats strip" style="margin-top:10px">'+boxes.map(b=>{const due=q.filter(r=>r.inbox===b&&dayOf(r)===nextDay);return [b.replace(/^emily@/,''),Math.min(due.length,cap)+' / '+cap,due.length>cap?(due.length-cap)+' roll to the next day':'due '+(nextDay?emDayLabel(nextDay):'')];})
+    .map(([l,v,d])=>'<div class="stat"><div class="l">'+esc(l)+'</div><div class="v">'+esc(v)+'</div><div class="d">'+esc(d)+'</div></div>').join('')+'</div>';
+  if(!q.length)return h+'<div class="card note" style="margin-top:12px;padding:14px">Nobody is queued. Approve people in the first column of the Board.</div>';
+  h+='<div class="card sec-b" style="margin-top:12px;padding:0;overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:760px"><thead><tr style="text-align:left;color:var(--muted)"><th style="'+td+'">Due (IST)</th><th style="'+td+'">Who</th><th style="'+td+'">Next email</th><th style="'+td+'">From inbox</th><th style="'+td+'">Status</th></tr></thead><tbody>'
+    +q.slice(0,150).map(r=>{const w=emHold(r)?'On hold: taken over by hand':(emWait(r)||'Scheduled');
+      return '<tr style="border-top:1px solid var(--line);cursor:pointer"'+act(()=>{V.emOpen=r.id;V.emE=null;schedule();})+'><td style="'+td+';white-space:nowrap"><b>'+esc(emDay(r.next_due))+' '+esc(emIST(r.next_due))+'</b><div class="note" style="font-size:11.5px">'+esc(emTheir(r.next_due,r.tz))+' their time</div></td>'
+        +'<td style="'+td+'"><b>'+esc(r.name)+'</b>'+(r.company?' · '+esc(r.company):'')+'<div class="note" style="font-size:11.5px">'+esc(r.email||'')+'</div></td><td style="'+td+';white-space:nowrap">'+esc(emStepName(r.next_step||1))+'</td><td style="'+td+'">'+esc(String(r.inbox||'').replace(/^emily@/,''))+'</td><td style="'+td+';font-size:12px">'+esc(w)+'</td></tr>';}).join('')+'</tbody></table></div>';
+  return h;
 }
 function emDetail(r){
   const E=AK.EM,ed=r.stage==='ready'||r.stage==='approved',editable=ed&&!r.e1_at,X=V.emE&&V.emE.id===r.id?V.emE:null,d=X?X.d:(r.draft||{});
