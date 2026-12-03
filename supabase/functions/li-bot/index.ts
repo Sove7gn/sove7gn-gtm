@@ -858,7 +858,7 @@ async function funding(b: any) {
   if (!res.ok) throw new Error("Exa answered " + res.status + ": " + (await res.text()).slice(0, 200));
   const j = await res.json(); let cost = j.costDollars?.total ?? 0;
   const rounds = ((j.output?.content?.rounds ?? []) as any[]).filter((r) => r.company && r.sells_to_businesses !== false && /pre-?seed|seed|series [abc]\b/i.test(String(r.round ?? "")) && (r.founder_names ?? []).length);
-  const { data: have } = await db.from("crm_leads").select("name,company,linkedin").eq("source", "LinkedIn").limit(5000);
+  const have = await allRows("crm_leads", "name,company,linkedin", (q) => q.eq("source", "LinkedIn"));
   const key = (n: unknown, c: unknown) => String(n ?? "").toLowerCase().replace(/[^a-z]/g, "") + "|" + String(c ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const known = new Set((have ?? []).map((l: any) => key(l.name, l.company))), knownLi = new Set((have ?? []).map((l: any) => String(l.linkedin ?? "").toLowerCase().replace(/\/+$/, "")).filter(Boolean));
   let added = 0; const out: string[] = []; const K2 = await knownLeads();
@@ -884,7 +884,7 @@ async function exaJson(body: any): Promise<{ out: any; cost: number }> {
   const j = await res.json(); return { out: j, cost: j.costDollars?.total ?? 0 };
 }
 async function knownLeads() {
-  const { data: have } = await db.from("crm_leads").select("name,company,linkedin").eq("source", "LinkedIn").limit(5000);
+  const have = await allRows("crm_leads", "name,company,linkedin", (q) => q.eq("source", "LinkedIn"));
   const co = (c: unknown) => String(c ?? "").toLowerCase().replace(/\b(inc|labs?|ai|hq|co)\b/g, "").replace(/[^a-z0-9]/g, "");
   return { co, companies: new Set((have ?? []).map((l: any) => co(l.company)).filter(Boolean)), li: new Set((have ?? []).map((l: any) => String(l.linkedin ?? "").toLowerCase().replace(/\/+$/, "")).filter(Boolean)) };
 }
@@ -1114,7 +1114,7 @@ async function prospects(b: any) {
 async function import_list(b: any) {
   const rows = Array.isArray(b.rows) ? b.rows : []; const list = String(b.list ?? "Founder list");
   const out = { added: 0, merged: 0, x: 0, notes: 0, skipped: [] as string[] };
-  const { data: have } = await db.from("crm_leads").select("id,name,company,linkedin,fields,x_handle,stage,archived").eq("source", "LinkedIn").limit(8000);
+  const have = await allRows("crm_leads", "id,name,company,linkedin,fields,x_handle,stage,archived", (q) => q.eq("source", "LinkedIn"));
   const slug = (u: unknown) => String(u ?? "").toLowerCase().replace(/^https?:\/\/([a-z]{2,3}\.)?(www\.)?linkedin\.com\/in\//, "").replace(/[/?#].*$/, "");
   const bySlug = new Map((have ?? []).map((l: any) => [slug(l.linkedin), l]));
   for (const r of rows) {
@@ -1425,11 +1425,20 @@ const urnOf = (l: Lead) => { const li = l.fields?.li ?? {}; if (li.urn) return l
 const pidOf = (l: Lead) => { const li = l.fields?.li ?? {}; if (li.pid) return li.pid; const m = String(l.linkedin || "").match(/\/in\/([^/?#]+)/i); return m && !/^ACoA/.test(m[1]) ? decodeURIComponent(m[1]) : ""; };
 // Post engagers who fit (Hot, or Warm when that's switched on), plus anyone we already reached on LinkedIn (by hand before the
 // bot, or by the bot), so their follow-ups keep going.
+// (4 Dec) Supabase hands back at most 1,000 rows a call, whatever .limit() says: read every row in pages (by id, up to 20,000).
+async function allRows(table: string, cols: string, f: (q: any) => any = (q) => q): Promise<any[]> {
+  const out: any[] = [];
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data, error } = await f(db.from(table).select(cols)).order("id").range(from, from + 999);
+    if (error) throw error;
+    out.push(...(data ?? [])); if (!data || data.length < 1000) break;
+  }
+  return out;
+}
 async function pool(set?: Bot): Promise<Lead[]> {
   const heats = set?.include_warm ? ["Hot", "Warm"] : ["Hot"];
-  const { data, error } = await db.from("crm_leads").select("id,name,company,role,linkedin,stage,heat,email,x_handle,fields,source_detail,origin_key")
-    .eq("source", "LinkedIn").eq("archived", false).limit(3000);
-  if (error) throw error;
+  // (4 Dec) past 1,000 LinkedIn leads the newest were never seen (44 list leads got no request): read in pages.
+  const data = await allRows("crm_leads", "id,name,company,role,linkedin,stage,heat,email,x_handle,fields,source_detail,origin_key", (q) => q.eq("source", "LinkedIn").eq("archived", false));
   // (14 Nov) Signals (funding, launches, hiring) wait on Leads > Signals until Reyansh approves them; trashed ones never come back.
   return ((data ?? []) as Lead[]).filter((l) => !["new", "trashed"].includes(String(l.fields?.li?.signal_status ?? "")))
     .filter((l) => (isOurs(l) && heats.includes(l.heat)) || !!(l.fields?.li?.req || l.fields?.li?.dm || l.fields?.li?.acc || l.fields?.li?.src === "inbound"));
@@ -1526,7 +1535,7 @@ async function state(b: any) {
   // (16 Nov, Reyansh) Old connections the CRM didn't know are no longer added as leads: they were mostly not a fit and cluttered the pipeline.
   const unknown: any[] = [];
   if (unknown.length) {
-    const { data: all } = await db.from("crm_leads").select("linkedin,fields").eq("source", "LinkedIn").limit(8000);
+    const all = await allRows("crm_leads", "linkedin,fields", (q) => q.eq("source", "LinkedIn"));
     const seen = new Set<string>(); for (const l of all ?? []) { const x: any = l; for (const v of [x.fields?.li?.urn, x.fields?.li?.pid, String(x.linkedin ?? "").toLowerCase().replace(/\/+$/, "").split("/in/")[1]]) if (v) seen.add(String(v).toLowerCase()); }
     for (const c of unknown.slice(0, 40)) {
       if (seen.has(String(c.urn).toLowerCase()) || seen.has(String(c.pid).toLowerCase())) continue;
@@ -2203,12 +2212,13 @@ const MODELS = ["B2B", "B2B2C", "B2C", "Marketplace", "Services / agency"];
 async function enrich(b: any) {
   if (!EXA) return { error: "EXA_API_KEY is missing" };
   const limit = Math.min(+(b.limit ?? 8), 60);
-  const { data, error } = await db.from("crm_leads").select("id,name,company,role,linkedin,fields,notes")
-    .eq("source", "LinkedIn").eq("archived", false).or("origin_key.like.li-person:%,origin_key.like.li-src:%").in("heat", ["Hot", "Warm"]).limit(2000);   // li-src: tagged, viewers, inbound, niche (12 Nov)
+  let data: any[] = [], error: any = null;
+  try { data = await allRows("crm_leads", "id,name,company,role,linkedin,fields,notes", (q) => q
+    .eq("source", "LinkedIn").eq("archived", false).or("origin_key.like.li-person:%,origin_key.like.li-src:%").in("heat", ["Hot", "Warm"])); } catch (e) { error = e; }   // li-src: tagged, viewers, inbound, niche (12 Nov)
   if (error) throw error;
   const due = (l: any) => !l.fields?.li_icp?.at || (l.fields?.li_icp?.err && Date.now() - Date.parse(l.fields.li_icp.at) > 6 * 3600e3) || !l.fields?.li_icp?.geo2 || (!l.fields?.li_icp?.geo3 && !notFit(l));
   // (12 Nov) People waiting for Reyansh's approval go first, so their score is real before he decides; then people not yet contacted.
-  const { data: rv } = await db.from("crm_li_tasks").select("lead_id").in("status", ["review", "ready"]).limit(1000);
+  const rv = await allRows("crm_li_tasks", "lead_id", (q) => q.in("status", ["review", "ready"]));
   const waiting = new Set((rv ?? []).map((t: any) => t.lead_id));
   const rank = (l: any) => (waiting.has(l.id) || l.fields?.li?.acc ? 0 : 2) + (l.fields?.li?.req ? 1 : 0);
   const todo = (data ?? []).filter(due).sort((a: any, c: any) => rank(a) - rank(c)).slice(0, limit);
@@ -2458,7 +2468,7 @@ async function people(b: any) {
   const { data: auto } = await db.from("crm_lead_settings").select("value").eq("key", "automation").maybeSingle();
   const icp = (auto?.value as any)?.icp ?? "";
   const meKeys = new Set([String(b.me?.urn ?? "").toLowerCase(), String(b.me?.pid ?? "").toLowerCase()].filter(Boolean));
-  const leads = (await db.from("crm_leads").select("id,name,company,role,linkedin,stage,heat,email,x_handle,fields,source_detail,origin_key").eq("source", "LinkedIn").eq("archived", false).limit(4000)).data as Lead[] ?? [];
+  const leads = await allRows("crm_leads", "id,name,company,role,linkedin,stage,heat,email,x_handle,fields,source_detail,origin_key", (q) => q.eq("source", "LinkedIn").eq("archived", false)) as Lead[];
   const byId = new Map<string, Lead>(); for (const l of leads) for (const k of idsOf(l)) byId.set(k, l);
   let added = 0, touched = 0, judged = 0;
   const at = now(), what = (p: any) => kind === "viewed" ? "Viewed your LinkedIn profile" : kind === "inbound" ? "Sent you a LinkedIn connection request" + (p.message ? ": “" + clip(p.message, 300) + "”" : "") :
@@ -2534,7 +2544,7 @@ async function warmed(b: any) {
 // ───────── requests nobody accepted in 3 weeks, withdrawn by the extension ─────────
 async function withdrawn(b: any) {
   const list = Array.isArray(b.people) ? b.people : [];
-  const leads = (await db.from("crm_leads").select("id,name,company,role,linkedin,stage,heat,email,x_handle,fields,source_detail,origin_key").eq("source", "LinkedIn").eq("archived", false).limit(4000)).data as Lead[] ?? [];
+  const leads = await allRows("crm_leads", "id,name,company,role,linkedin,stage,heat,email,x_handle,fields,source_detail,origin_key", (q) => q.eq("source", "LinkedIn").eq("archived", false)) as Lead[];
   const byId = new Map<string, Lead>(); for (const l of leads) for (const k of idsOf(l)) byId.set(k, l);
   const byName = new Map<string, Lead>(); for (const l of leads) byName.set(String(l.name ?? "").toLowerCase().trim(), l);
   let n = 0;
