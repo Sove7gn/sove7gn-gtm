@@ -1955,8 +1955,8 @@ class Component extends DCLogic {
     const open=new Map(),skipped=new Set();for(const t of T){if(['review','ready','sending','failed'].includes(t.status))open.set(t.lead_id,t);else if(t.status==='skipped'&&(t.kind==='invite'||t.kind==='dm')&&!/already done by hand|they replied|stopped before|not a fit|same person|booked|moved to/i.test(t.error||''))skipped.add(t.lead_id);}
     const COLS=[['found','Leads found','People who fit our ICP. Approve to send the connection request: the only step that needs you. Everything after runs on its own.','var(--ink-4)'],
       ['req','Request sent','Waiting for them to accept.','var(--out)'],
-      ['dm','Day 0 · first message','Goes out the moment they accept. New from 3 Dec: “confession, our linkedin bot sent you this… booked us 18+ calls, want a 2 min video?” (bot sequence: day 2 YC proof, day 5 the video, then stop). Requests sent before 3 Dec that promised ideas still get idea 1 + a question.','oklch(0.6 0.13 250)'],
-      ...SEQ_DAYS.map((d,i)=>['fu'+(i+1),'Day '+d+' · '+SEQ_STEP[i],'No reply yet. Goes out on day '+d+' on its own.'+(i===0?' Bot sequence: day 2, the YC proof.':i===1?' Bot sequence: day 5, how it works + the video, the last one.':''),'oklch(0.72 0.15 65)']),
+      ['dm','Day 0 · first message','Goes out the moment they accept. New from 3 Dec: “confession, our linkedin bot sent you this… booked us 18+ calls, want a 2 min video?” (bot sequence: day 2 YC proof, day 5 the video, day 8 their lead list, day 12 the last one, then stop). Requests sent before 3 Dec that promised ideas still get idea 1 + a question.','oklch(0.6 0.13 250)'],
+      ...SEQ_DAYS.map((d,i)=>['fu'+(i+1),'Day '+d+' · '+SEQ_STEP[i],'No reply yet. Goes out on day '+d+' on its own.'+(i===0?' Bot sequence: day 2, the YC proof.':i===1?' Bot sequence: day 5, how it works + the video.':i===2?' Bot sequence: day 8, their free lead list.':' Bot sequence: day 12, the last one: we fix any bottleneck + sove7gn.org.'),'oklch(0.72 0.15 65)']),
       ['talks','In talks','Talking on LinkedIn, no call yet. The bot has stopped.','var(--mid)'],
       ['booked','Call booked','A call is on the calendar.','var(--in)'],
       ['won','Won','They became a client.','var(--ok)'],
@@ -2086,7 +2086,9 @@ class Component extends DCLogic {
     const COLS_NEW=[['review','To approve','First DMs written for them. Check what they raised and who they are, then approve or skip.','var(--ink-4)'],
       ['dm','DM sent','(3 Dec) The bot DM: “confession, our X bot sent you this… booked us 18+ calls, want a 2 min video?”','var(--out)'],
       ['fu1','Day 2','“as promised, this is the bot following up”: the YC proof (100k views, 10+ enterprise calls).','oklch(0.72 0.15 65)'],
-      ['fu2','Day 5 · last','“follow-up number two, still no human involved”: how it works + the 2 min video. Nothing more after this.','oklch(0.72 0.15 65)'],
+      ['fu2','Day 5','“follow-up number two, still no human involved”: how it works + the 2 min video.','oklch(0.72 0.15 65)'],
+      ['fu3','Day 8 · lead list','“follow-up number three, and this one comes with a gift”: their free lead list page. Skipped if no list was ready.','oklch(0.72 0.15 65)'],
+      ['fu4','Day 12 · last','“last one from the bot, promise”: we fix any bottleneck (virality on any platform, money leaks, organic leads) + sove7gn.org. Nothing more after this.','oklch(0.72 0.15 65)'],
       ['talks','Replied','They wrote back. Answer them on X.','var(--mid)'],['booked','Call booked','A call is on the calendar.','var(--in)'],
       ['won','Customer','They became a client.','var(--ok)'],['lost','Closed','Skipped, not interested, DMs closed, or no reply after the nudge.','var(--bad)']];
     const COLS=xBoard==='old'?COLS_OLD:xBoard==='new'?COLS_NEW:[...COLS_NEW,...COLS_OLD.filter(c=>!COLS_NEW.some(n=>n[0]===c[0]))];
@@ -2095,7 +2097,7 @@ class Component extends DCLogic {
       if(p.stage==='To send')return AK.xtActive(r,'dm')?'dm':'review';
       // (19 Nov) X is casual now (X3): DM, one nudge. Anyone from the X sales sequence (X2) or before sits in Old sequence.
       if(!isNewP(p)){if(!/^X2/.test((p.c||{}).Template||''))return 'old';const k=['fu4','fu3','fu2','fu1'].find(z=>sentOf(r,z));return k||'dm';}
-      if(p.stage==='Contacted')return 'dm';if(p.stage==='Follow-up 2 sent'&&/^X4/.test((p.c||{}).Template||''))return 'fu2';return 'fu1';};
+      if(p.stage==='Contacted')return 'dm';if(/^X4/.test((p.c||{}).Template||'')){const k=['fu4','fu3','fu2'].find(z=>T.some(t=>t.row===r&&t.kind===z&&(t.status==='sent'||(t.status==='skipped'&&z==='fu3'))));if(k)return k;}if(p.stage==='Follow-up 2 sent'&&/^X4/.test((p.c||{}).Template||''))return 'fu2';return 'fu1';};
     const XT2=seqTexts(SEQ_X,((AK.XT.status||{}).x_bot||{}).v2);
     const xb=(AK.XT.status||{}).x_bot||{},XH={from:+(xb.from??8),to:+(xb.to??21)},xwf=/^(Sat|Sun)$/.test(ptInfo(Date.now()).wk)?0.6:1;
     const xDay0=Date.now()-ptInfo(Date.now()).h*3600e3,xCool=Date.parse(xb.cooldown_until||'')||0;
@@ -2137,7 +2139,9 @@ class Component extends DCLogic {
       const nx=col==='review'?{next:x4?'The bot DM (3 messages: day 0, 2, 5)':x3?(c.Template==='X3A'?'Variant A (personal)':'Variant B (client who fits)'):'',nextMsg:''}
         :col==='dm'&&x4&&sentMs?{next:'Next: day 2 bot follow-up · '+dayFmt(nudge),nextMsg:'as promised, this is the bot following up. (the YC proof)',...etaPill(qE||inWindow(Math.max(nudge,Date.now()),XH.from,XH.to))}
         :col==='fu1'&&x4&&sentMs?{next:'Next: day 5, the last one · '+dayFmt(sentMs+5*864e5),nextMsg:'follow-up number two, still no human involved. (how it works + the video)',...(qE?etaPill(qE):{})}
-        :col==='fu2'&&x4?{next:'All 3 sent: nothing more goes out',nextMsg:''}
+        :col==='fu2'&&x4&&sentMs?{next:'Next: day 8, their lead list · '+dayFmt(sentMs+8*864e5),nextMsg:'follow-up number three, and this one comes with a gift. (their lead list page)',...(qE?etaPill(qE):{})}
+        :col==='fu3'&&x4&&sentMs?{next:'Next: day 12, the last one · '+dayFmt(sentMs+12*864e5),nextMsg:'last one from the bot, promise. (we fix any bottleneck + sove7gn.org)',...(qE?etaPill(qE):{})}
+        :col==='fu4'&&x4?{next:'All 5 sent: nothing more goes out',nextMsg:''}
         :col==='dm'&&x3&&sentMs?{next:'Next: day 4 nudge · '+dayFmt(nudge),nextMsg:"no worries if the timing's off "+first+", just didn't want this to get buried",...etaPill(qE||inWindow(Math.max(nudge,Date.now()),XH.from,XH.to))}
         :col==='fu1'&&x3?{next:'Nudge sent: nothing more goes out',nextMsg:''}:col==='old'?{next:'First X sequence: ended 16 Nov, nothing more goes out',nextMsg:''}
         :!x3&&v2&&/^(dm|fu1|fu2|fu3)$/.test(col)?(()=>{const i=col==='dm'?0:+col.slice(2);const day=[3,5,8,12][i];const due=sentMs+day*864e5;
@@ -2150,7 +2154,7 @@ class Component extends DCLogic {
         if(col==='talks')return pill2('you','↩ your move'+(lastAt?' · '+ago(Date.parse(lastAt)):''),'They replied. Answer them on X.');
         if(col==='booked')return pill2(p.call?'go':'done','📞 '+(p.call||'booked'),'Call booked');
         if(col==='won')return pill2('done','✓ customer','');if(col==='lost')return pill2('done','✕ closed',p.result||'Closed');
-        if(col==='fu2'&&x4)return pill2('done','✓ all 3 sent','The bot sequence is done.');
+        if(col==='fu4'&&x4)return pill2('done','✓ all 5 sent','The bot sequence is done.');
         if(col==='fu1'&&x3&&!x4)return pill2('them','⌛ nudge sent','One nudge went out; nothing more is sent.');
         return pill2('them','⌛ waiting'+(lastAt?' '+ago(Date.parse(lastAt)):''),'Waiting on them.');})();
       return{id:p.id,...xfb,...(qE?etaPill(qE):{}),...nx,...avatar(p.name||'?'),name:p.name||'(no name)',sub:[p.role,h?'@'+h:'',p.company].filter(Boolean).join(' · '),score:n?String(n):'–',sBg:tn.bg,sFg:tn.fg,
@@ -2174,7 +2178,7 @@ class Component extends DCLogic {
     const cols=COLS.map(([id,name,hint,dot])=>{const list=by.get(id).sort((a,b)=>(b._w-a._w)||b._n-a._n||b._t-a._t);const n=(s.xpLim||{})[id]||(exp?400:25);
       const good=list.filter(k=>k._w&&k._n>=7),allW=list.filter(k=>k._w);
       const bulkGo=L=>()=>{if(!AK.canEdit())return;AK.xtQueue(L.map(k=>{const p=P.find(x=>x.id===k.id);const c=p.c||{};return{row:p.row,name:c.Name||p.name,company:c.Company||p.company,handle:String(p.handle||'').replace(/^@/,''),user_id:p.xid,kind:'dm',text:k.msg};}));};
-      return{id,name,hint,dot,msg:xBoard==='old'?'':id==='dm'?"heyy {first}! 👋\n\nconfession, our X bot sent you this dm, not me.\n\nif you ignore it, it'll follow up on its own. that's kind of the whole pitch.\n\nit's booked us 18+ calls so far and it runs linkedin too. want a 2 min video of how it works?":id==='fu1'?"as promised, this is the bot following up.\n\nwe run the same system for YC startups, organic lead gen on X and LinkedIn. one of them got 100k views and 10+ enterprise calls booked from it.":id==='fu2'?"follow-up number two, still no human involved.\n\nit finds founders the week they raise and likes their posts before it ever messages them, so nobody gets a cold hello.\n\nhere's the 2 min video anyway: https://youtu.be/gTgn6jZaj7w":'',n:String(list.length),cards:list.slice(0,n),more:list.length>n,moreN:String(list.length-n),showMore:()=>this.setState(z=>({xpLim:{...(z.xpLim||{}),[id]:n+50}})),
+      return{id,name,hint,dot,msg:xBoard==='old'?'':id==='dm'?"heyy {first}! 👋\n\nconfession, our X bot sent you this dm, not me.\n\nif you ignore it, it'll follow up on its own. that's kind of the whole pitch.\n\nit's booked us 18+ calls so far and it runs linkedin too. want a 2 min video of how it works?":id==='fu1'?"as promised, this is the bot following up.\n\nwe run the same system for YC startups, organic lead gen on X and LinkedIn. one of them got 100k views and 10+ enterprise calls booked from it.":id==='fu3'?"follow-up number three, and this one comes with a gift.\n\nthe bot went looking for people who need what {company} sells right now and found {n}. the strongest: {top_line}\n\nhere's your lead list, free: {link}":id==='fu4'?"last one from the bot, promise.\n\nwhatever's slowing you down right now, we fix it: going viral on X, LinkedIn or Instagram, money leaking out of your funnel, or organic leads that actually book calls.\n\nreply with your biggest bottleneck and a human (me) takes it from here.\n\nsove7gn.org":id==='fu2'?"follow-up number two, still no human involved.\n\nit finds founders the week they raise and likes their posts before it ever messages them, so nobody gets a cold hello.\n\nhere's the 2 min video anyway: https://youtu.be/gTgn6jZaj7w":'',n:String(list.length),cards:list.slice(0,n),more:list.length>n,moreN:String(list.length-n),showMore:()=>this.setState(z=>({xpLim:{...(z.xpLim||{}),[id]:n+50}})),
         hasBulk:good.length>0,bulkLabel:'Approve all 7+ ('+good.length+')',bulk:bulkGo(good),hasAll:allW.length>0,allLabel:'Approve all '+allW.length,all:bulkGo(allW),
         expand:()=>this.setState({xpExp:id}),empty:!list.length};});
     const ex=cols.find(c=>c.id===exp);const st=(AK.XT.status||{}).x_bot||{};const cool=Date.parse(st.cooldown_until||'')>Date.now();

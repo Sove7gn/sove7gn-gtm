@@ -123,20 +123,26 @@ const V2_DAYS = [3, 5, 8, 12];
 // Day 5: how it works + the VSL link. Then nothing more. A reply stops it. Each claim is said once.
 // X rows: Template X4. LinkedIn: li.seq = 3 (request note promises nothing, so the first DM owes nothing).
 const BOT_VSL = "https://youtu.be/gTgn6jZaj7w";
-const BOT_DAYS = [2, 5];
+const BOT_DAYS = [2, 5, 8, 12];   // (3 Dec) 5 messages: day 0, then follow-ups on day 2, 5, 8 (their lead list) and 12 (last)
 const BOT_SEQ = {
   x: [
     "heyy {first}! 👋\n\nconfession, our X bot sent you this dm, not me.\n\nif you ignore it, it'll follow up on its own. that's kind of the whole pitch.\n\nit's booked us 18+ calls so far and it runs linkedin too. want a 2 min video of how it works?",
     "as promised, this is the bot following up.\n\nwe run the same system for YC startups, organic lead gen on X and LinkedIn. one of them got 100k views and 10+ enterprise calls booked from it.",
     "follow-up number two, still no human involved.\n\nit finds founders the week they raise and likes their posts before it ever messages them, so nobody gets a cold hello.\n\nhere's the 2 min video anyway: " + BOT_VSL,
+    "follow-up number three, and this one comes with a gift.\n\nthe bot went looking for people who need what {company} sells right now and found {n}. the strongest: {top_line}\n\nhere's your lead list, free: {link}",
+    "last one from the bot, promise.\n\nwhatever's slowing you down right now, we fix it: going viral on X, LinkedIn or Instagram, money leaking out of your funnel, or organic leads that actually book calls.\n\nreply with your biggest bottleneck and a human (me) takes it from here.\n\nsove7gn.org",
   ],
   li: [
     "heyy {first}! 👋 thanks for connecting.\n\nconfession, our linkedin bot sent you this, not me.\n\nif you ignore it, it'll follow up on its own. that's kind of the whole pitch.\n\nit's booked us 18+ calls so far and it runs X too. want a 2 min video of how it works?",
     "as promised, this is the bot following up.\n\nwe run the same system for YC startups, organic lead gen on LinkedIn and X. one of them got 100k views and 10+ enterprise calls booked from it.",
     "follow-up number two, still no human involved.\n\nit finds founders the week they raise and visits their profile before it ever sends a request, so nobody gets a cold hello.\n\nhere's the 2 min video anyway: " + BOT_VSL,
+    "follow-up number three, and this one comes with a gift.\n\nthe bot went looking for people who need what {company} sells right now and found {n}. the strongest: {top_line}\n\nhere's your lead list, free: {link}",
+    "last one from the bot, promise.\n\nwhatever's slowing you down right now, we fix it: going viral on X, LinkedIn or Instagram, money leaking out of your funnel, or organic leads that actually book calls.\n\nreply with your biggest bottleneck and a human (me) takes it from here.\n\nsove7gn.org",
   ],
   note: "{hook} Would love to connect :)",
 };
+// Follow-up 3 hands them their lead list (a lead-drop page, ordered when follow-up 2 goes out). Not ready in time, or too thin: skipped.
+const botListFill = (t: string, d: Drop, company: unknown) => { const co = String(company ?? "").trim(); return dropFill(t, d).replace(/\{company\}/g, co && !/^unknown$/i.test(co) ? co : "you"); };
 const botFill = (t: string, name: unknown) => { const f = String(name ?? "").trim().split(/\s+/)[0] || ""; return t.replace(/heyy \{first\}!/g, f && f.length > 1 ? "heyy " + f + "!" : "heyy!").replace(/\{first\}/g, f); };
 const V2_DEFAULT: V2Texts = {
   first: "Here's the first one, the one I'd do this week.\n\n{idea1}\n\nQuick q so the other two actually land: what part of lead gen are you still doing yourself that you wish you weren't?",
@@ -1694,13 +1700,21 @@ async function plan(_b: any) {
       }
       const n = (li.fu ?? 0) + 1, base = Date.parse(li.dm) || 0, last = Date.parse(li.last || li.dm) || 0;
       if (n > BOT_DAYS.length) {
-        if (Date.now() - last > 4 * 864e5) { await saveLi(l, { ...li, stop: "no reply" }, { stage: "Cold lead" }); await log(l.id, "No reply to the bot's 3 LinkedIn messages. Moved to Cold lead.", "note"); finished++; }
+        if (Date.now() - last > 4 * 864e5) { await saveLi(l, { ...li, stop: "no reply" }, { stage: "Cold lead" }); await log(l.id, "No reply to the bot's 5 LinkedIn messages. Moved to Cold lead.", "note"); finished++; }
         continue;
       }
       if (Date.now() < base + BOT_DAYS[n - 1] * 86400e3 - 2 * 3600e3 || Date.now() - last < 20 * 3600e3) continue;
       const step = 200 + n, t = had("followup", step);
       if (t?.status === "skipped") { await saveLi(l, { ...li, fu: n, last: now() }); continue; }
       if (t) continue;
+      if (n === 2) await dropOfLead(l, 1).catch(() => null);                         // order their lead list for follow-up 3
+      if (n === 3) {
+        const dr = await dropOfLead(l, 1).catch(() => null), ds = dropState(dr);
+        if (ds === "wait") continue;
+        if (ds !== "ready") { newRows.push({ lead_id: l.id, kind: "followup", step, subject: "v3-3", text: "(skipped: no lead list ready)", status: "skipped" }); continue; }
+        newRows.push({ lead_id: l.id, kind: "followup", step, subject: "v3-3", text: botListFill(botFill(BOT_SEQ.li[3], l.name), dr!, l.company), status: "ready" });
+        continue;
+      }
       newRows.push({ lead_id: l.id, kind: "followup", step, subject: "v3-" + n, text: botFill(BOT_SEQ.li[n], l.name), status: "ready" });
       continue;
     }
@@ -3234,10 +3248,24 @@ async function xAutoFollowups(): Promise<number> {
     if (Object.values(c).some((v) => v === "Followed us")) continue;   // (16 Nov) people who only followed us get no follow-ups
     const st = c["Status"] || "", sent = sheetTime(c["Sent on"]), f1 = sheetTime(c["FU1 sent"]);
     if (/^X4/.test(c["Template"] || "")) {   // (3 Dec) the bot sequence: day 2, day 5, then nothing
-      const i = ["fu1", "fu2"].findIndex((k) => !done.has(r.row + ":" + k)); if (i < 0 || !sent) continue;
-      const lastAt = i === 0 ? sent : (sentAt.get(r.row + ":fu1") ?? 0);
-      if (!lastAt || !/^(sent|fu1 sent)$/i.test(st) || now < sent + BOT_DAYS[i] * 864e5 - 2 * 3600e3 || now - lastAt < 20 * 3600e3) continue;
-      add.push({ row: r.row, name, company: c["Company"] ?? "", handle, user_id: c["X user ID"] || null, kind: ["fu1", "fu2"][i], text: botFill(BOT_SEQ.x[i + 1], name), status: "ready", decided_by: "auto: bot seq" });
+      const K = ["fu1", "fu2", "fu3", "fu4"];
+      const i = K.findIndex((k) => !done.has(r.row + ":" + k)); if (i < 0 || !sent) continue;
+      const lastAt = Math.max(sent, ...K.slice(0, i).map((k) => sentAt.get(r.row + ":" + k) ?? 0));   // a skipped step (no list) doesn't block the next
+      if (!lastAt || !/^(sent|fu1 sent|fu2 sent)$/i.test(st) || now < sent + BOT_DAYS[i] * 864e5 - 2 * 3600e3 || now - lastAt < 20 * 3600e3) continue;
+      let text = botFill(BOT_SEQ.x[i + 1], name), status = "ready";
+      if (i >= 1 && i <= 2) {   // their lead list: ordered at follow-up 2, sent at follow-up 3 (only for a company we can trust)
+        const ld = await leadByHandle(handle).catch(() => null);
+        const trusted = !!ld || /founder list|SF founders|YC founder/i.test(String(c["Segment"] ?? ""));
+        const dr = !trusted ? null : ld ? await dropOfLead(ld as Lead, 1).catch(() => null)
+          : await dropFor({ handle, name, role: c["Role"] ?? "", company: c["Company"] ?? "", priority: 1 }).catch(() => null);
+        if (i === 2) {
+          const ds = dropState(dr);
+          if (ds === "wait") continue;
+          if (ds !== "ready") { text = "(skipped: no lead list ready)"; status = "skipped"; }
+          else text = botListFill(text, dr!, ld?.company || c["Company"]);
+        }
+      }
+      add.push({ row: r.row, name, company: c["Company"] ?? "", handle, user_id: c["X user ID"] || null, kind: K[i], text, status, decided_by: "auto: bot seq" });
       if (add.length >= 30) break; continue;
     }
     if (/^X3/.test(c["Template"] || "")) {
