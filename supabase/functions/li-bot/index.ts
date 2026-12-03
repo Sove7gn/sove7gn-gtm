@@ -1130,10 +1130,10 @@ async function import_list(b: any) {
     const intel = Object.fromEntries(Object.entries({ accelerator: iv(m.accelerator), employees: iv(m.headcount ? +m.headcount || undefined : undefined), round: iv(m.round_std),
       amount: iv(m.amount_usd || undefined), date: iv(m.announced), hq: iv(m.hq), description: iv(m.what), investors: iv(m.lead_investor), education: iv(m.education),
       founder_location: iv(m.location), email: iv(m.email) }).filter(([, v]) => v));
-    const icp = { funding: m.funding ?? r.round ?? "", one_liner: clip(String(m.what ?? r.what ?? ""), 200), hq_city: m.hq_city ?? "", hq_country: m.hq_country ?? "", at: m.funding ? now() : undefined };
+    const icp = { funding: m.funding ?? r.round ?? "", one_liner: clip(String(m.what ?? r.what ?? ""), 200), hq_city: m.hq_city ?? "", hq_country: m.hq_country ?? "", at: m.funding ? now() : undefined, ...(r.icp_extra ?? {}) };
     if (l && l.archived) { out.skipped.push(r.name + ": already in the CRM, archived (old flow), left alone"); continue; }
     if (l) {
-      const li = { ...(l.fields?.li ?? {}), list, warm: r.warm ?? "", ...(l.fields?.li?.dm ? {} : { dm1 }) };
+      const li = { ...(l.fields?.li ?? {}), list, warm: r.warm ?? "", ...(l.fields?.li?.dm ? {} : { dm1 }), ...(r.li_extra ?? {}) };
       const g0 = l.fields?.gtm ?? {};
       await db.from("crm_leads").update({ heat: "Hot", x_handle: l.x_handle || (x ? "@" + x : ""), email: l.email || m.email || "", fields: { ...(l.fields ?? {}), li,
         li_icp: { ...icp, ...Object.fromEntries(Object.entries(l.fields?.li_icp ?? {}).filter(([, v]) => v)) }, gtm: { ...g0, intel: { ...intel, ...(g0.intel ?? {}) } } } }).eq("id", l.id);
@@ -1142,7 +1142,7 @@ async function import_list(b: any) {
       const ins = await db.from("crm_leads").insert({ name: r.name, company: r.company, role: r.role || "Founder", source: "LinkedIn", stage: "New", heat: "Hot", linkedin: li0, x_handle: x ? "@" + x : "",
         origin_key: "li-src:list:" + sg, direction: "Outbound", source_detail: detail, notes: [r.what ? r.company + ": " + r.what : "", m.source ? "Source: " + m.source : ""].filter(Boolean).join("\n"),
         email: m.email || "", website: m.website || "", group_name: list,
-        fields: { li: { src: "list", list, warm: r.warm ?? "", dm1 }, li_icp: icp, gtm: { intel } } }).select("*").maybeSingle();
+        fields: { li: { src: "list", list, warm: r.warm ?? "", dm1, ...(r.li_extra ?? {}) }, li_icp: icp, gtm: { intel } } }).select("*").maybeSingle();
       l = ins.data; if (!l) { out.skipped.push(r.name + ": " + (ins.error?.message ?? "not added")); continue; }
       out.added++;
     }
@@ -1252,7 +1252,7 @@ async function xv2_preview(b: any) {
 async function x_from_li(b: any) {
   const leads = await pool(await settings());
   const live = leads.filter((l) => /^li-(person|src):/.test(String(l.origin_key ?? "")) && !/^(won|lost|cold lead)$/i.test(String(l.stage ?? "")) && !notFit(l) &&
-    l.fields?.li?.stop !== "skipped" && !["new", "trashed"].includes(String(l.fields?.li?.signal_status ?? "")) && (l.fields?.li_icp?.at || l.fields?.li?.src === "list") && !l.fields?.x_li?.done);
+    l.fields?.li?.stop !== "skipped" && l.fields?.li?.track !== "ai" && !["new", "trashed"].includes(String(l.fields?.li?.signal_status ?? "")) && (l.fields?.li_icp?.at || l.fields?.li?.src === "list") && !l.fields?.x_li?.done);
   let looked = 0, added = 0, none = 0; const people: string[] = [];
   for (const l of live) {
     if (looked >= +(b.max ?? 12) && !l.x_handle) continue;
@@ -1689,6 +1689,9 @@ async function plan(_b: any) {
     // sent on its own (no approval); people promised them who got something else first get them next.
     if (li.src === "connection" && !li.dm && (!l.fields?.li_icp?.at || notFit(l) || !/founder|\bceo\b|chief|owner|president|managing director/i.test(String(l.role ?? "")))) continue;
     // (3 Dec) The bot sequence: people whose request went out with the plain note (li.seq = 3).
+    // (3 Dec) AI Systems leaders (big companies) get the request only: the bot sequence pitches our GTM service, so after they
+    // accept nothing goes out on its own until their own sequence exists (Reyansh writes to them by hand meanwhile).
+    if (li.track === "ai" && (li.acc || li.dm || li.req)) continue;
     if (li.seq === 3) {
       if (!li.acc && !li.dm) continue;
       if (!li.dm) {
@@ -2369,6 +2372,7 @@ async function scripts(): Promise<Scripts> {
 }
 function opener(sc: Scripts, l: Lead): string {
   const li = l.fields?.li ?? {};
+  if (li.hook) return String(li.hook);   // (3 Dec) lists that bring their own line for each person (the raise, the company's news)
   // They wrote the post we commented on (their reply sat under their own post): don't call it "a comment on <them>'s post".
   if (srcOf(l) === "niche" && sameName(li.post_author, l.name)) return "saw your recent post and the conversation under it, and liked your take.";
   // (18 Nov) we commented on their post: the note picks up from that comment (raise: the growth plan; hiring: leads instead of a hire)

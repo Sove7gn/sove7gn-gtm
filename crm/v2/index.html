@@ -2665,9 +2665,10 @@ class Component extends DCLogic {
       const b=bonus.reduce((a,x)=>a+x[1],0);let n=Math.max(1,Math.min(10,Math.round(sc.score/10)+b));
       if((src==='tagged'||li.tagged)&&founder&&n<7){n=7;bonus.push('7 at least: a founder we tagged in our post (picked as our ICP)');}
       if(accel&&founder&&n<6){n=6;bonus.push('6 at least: founder of a YC or accelerator-backed startup');}
+      if(+li.fit>0){n=Math.max(1,Math.min(10,Math.round(+li.fit)));bonus.push('Fit '+n+'/10 from the list ('+(li.list||'our list')+')');}
       this._lpS.set(l.id,{n,sc,bonus:bonus.map(x=>Array.isArray(x)?x[0]:x)});}
     return this._lpS.get(l.id);}
-  liNotFit(l){const role=String(l.role||'').trim();const I=((l.fields||{}).gtm||{}).intel||{};const v=k=>I[k]&&I[k].v;
+  liNotFit(l){if((((l.fields||{}).li)||{}).src==='list')return '';/* (3 Dec) lists Reyansh built are his ICP call, same as li-bot */const role=String(l.role||'').trim();const I=((l.fields||{}).gtm||{}).intel||{};const v=k=>I[k]&&I[k].v;
     if(role&&!/^unknown$/i.test(role)&&!/founder|\bceo\b|chief|\bcto\b|\bcoo\b|\bcmo\b|\bcpo\b|\bcfo\b|\bcro\b|president|owner|managing director|head of (growth|marketing|sales|gtm|revenue|business)|\bvp\b|vice president/i.test(role))return 'Not a decision maker ('+clip(role,40)+')';
     if(v('model')==='B2C')return 'Sells to consumers (B2C)';if(v('model')==='Services / agency')return 'Agency or services business';
     if(+v('employees')>100)return 'Too big ('+v('employees')+' people)';if(v('round')==='Series D+')return 'Later than Series C';
@@ -3002,7 +3003,7 @@ class Component extends DCLogic {
       const tx=t?(ed!=null?ed:t.text):'';const editing=!!(s.lpEdit||{})[l.id]||!!s.lpExp;
       return{id:l.id,...avatar(l.name||'?'),name:l.name||'(no name)',sub:[l.role,l.company&&!/^unknown$/i.test(l.company)?l.company:''].filter(Boolean).join(' · '),
         score:String(S.n),sBg:tn.bg,sFg:tn.fg,one:one||'',hasOne:!!one,oneC:one?'var(--ink-2)':'var(--ink-4)',fund:fund||'',hasFund:!!fund,fundC:fund?'#0a66c2':'var(--ink-4)',fundBg:fund?'#e8f1fb':'var(--n-soft-2)',
-        loc:loc?'\ud83d\udccd '+loc:'',hasLoc:!!loc,locC:loc?'var(--ink-2)':'var(--ink-4)',acc,hasAcc:!!acc,
+        loc:loc?'\ud83d\udccd '+loc:'',hasLoc:!!loc,locC:loc?'var(--ink-2)':'var(--ink-4)',acc,hasAcc:!!acc,track:x.track==='ai'?'AI Systems'+(x.seg?' · '+x.seg:''):'',
         src:(LI_SRC[liSrcOf(l)]||LI_SRC.outbound)[0],bound:(LI_SRC[liSrcOf(l)]||LI_SRC.outbound)[1],bBg:{Midbound:'#f1ecfb',Inbound:'#e6f6ee',Outbound:'#eef2f7'}[(LI_SRC[liSrcOf(l)]||LI_SRC.outbound)[1]],bFg:{Midbound:'#6941c6',Inbound:'#16723b',Outbound:'#475467'}[(LI_SRC[liSrcOf(l)]||LI_SRC.outbound)[1]],
         hasDraft:col==='talks'&&!!x.draft,draft:x.draft||'',replyLabel:{interested:'Interested',question:'Asked a question',not_now:'Not now',not_interested:'Not interested',other:'Replied'}[x.reply_label]||'Replied',
         copyDraft:e=>{e&&e.stopPropagation&&e.stopPropagation();this.copy(x.draft||'','dr'+l.id,'Reply copied. Paste it in their LinkedIn chat.');if(l.linkedin)window.open(l.linkedin,'_blank','noopener');},
@@ -4877,7 +4878,7 @@ function pulledFrom(l,c){
 function kcard(k,plat){
   const sc=parseFloat(k.score);const C=scoreC(sc);
   const l=plat==='li'||plat==='ig'?leadById(k.id):null,c=plat==='x'?contactByKey(k.id):null;if(c&&gone(rmOfContact(c)))return '';const hand=l?isHandLi(l):c?isHandX(c):false;
-  const chips=[hand?'<span class="tg" style="color:#B45309;background:#FFFBEB;border-color:#FDE68A">✋ You’re handling them</span>':'',k.fund?'<span class="tg" style="color:#1D4ED8;background:#EFF6FF;border-color:#BFDBFE">💰 '+esc(k.fund)+'</span>':'',k.acc?'<span class="tg" style="color:#C2410C;background:#FFF7ED;border-color:#FED7AA">'+esc(k.acc)+'</span>':'',
+  const chips=[hand?'<span class="tg" style="color:#B45309;background:#FFFBEB;border-color:#FDE68A">✋ You’re handling them</span>':'',k.track?'<span class="tg" style="color:#6941C6;background:#F4F0FF;border-color:#D9CCFF">🤖 '+esc(k.track)+'</span>':'',k.fund?'<span class="tg" style="color:#1D4ED8;background:#EFF6FF;border-color:#BFDBFE">💰 '+esc(k.fund)+'</span>':'',k.acc?'<span class="tg" style="color:#C2410C;background:#FFF7ED;border-color:#FED7AA">'+esc(k.acc)+'</span>':'',
     k.loc?'<span class="tg">'+esc(k.loc)+'</span>':'',k.src?'<span class="tg" style="color:'+(k.bFg||'#475467')+';background:'+(k.bBg||'#F2F4F7')+'">'+esc(k.src)+'</span>':''].join('');
   return '<div class="k2'+(hand?' hand-on':'')+'"'+act(cb(k.open),false)+'><div class="k2-t"><b class="ell">'+esc(k.name)+'</b>'+(hand?'<span class="eta t-you" title="You’re handling them; the bots won’t message them.">✋ yours</span>':(k.eta||k.eta2)?'<span class="eta t-'+esc(k.eta?(k.etaTone||'go'):(k.etaTone2||'them'))+'" title="'+esc(k.eta?k.etaTitle||'':k.etaTitle2||'')+'">'+esc(k.eta||k.eta2)+'</span>':'<span class="eta t-them">⌛ waiting</span>')+'<span class="k2-r">'+(sc>0?'<span class="sc" style="color:'+C[0]+';background:'+C[1]+'" title="Fit out of 10">'+esc(String(k.score).replace('/10',''))+'</span>':'')
     +((l||c)&&plat!=='ig'?handBtn(hand,()=>l?handLi(l,!hand):handX(c,!hand),true):'')+trashBtn(l?rmOfLead(l):c?rmOfContact(c):null)+'</span></div>'
