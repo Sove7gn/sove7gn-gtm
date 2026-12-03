@@ -117,6 +117,27 @@ const CAL = "https://cal.com/sove7gn-gtm/30min";
 // Texts are edited on the CRM's Bots page (li_bot.v2). {idea1} {idea2} {idea3} {company} {first} fill in.
 type V2Texts = { first: string; first_np: string; first_x: string; fu: string[]; note_drop: string; first_drop: string; first_drop_promised: string; first_x_drop: string; fu2_drop: string };
 const V2_DAYS = [3, 5, 8, 12];
+// ───────── "Our bot sent this" sequence (3 Dec, Reyansh) for NEW people on X and LinkedIn ─────────
+// From the first message we say a bot sent it: if they ignore it, it follows up on its own, and that is the pitch.
+// Day 0: the confession + 18+ calls + "want a 2 min video?". Day 2: the YC proof (100k views, 10+ enterprise calls).
+// Day 5: how it works + the VSL link. Then nothing more. A reply stops it. Each claim is said once.
+// X rows: Template X4. LinkedIn: li.seq = 3 (request note promises nothing, so the first DM owes nothing).
+const BOT_VSL = "https://youtu.be/gTgn6jZaj7w";
+const BOT_DAYS = [2, 5];
+const BOT_SEQ = {
+  x: [
+    "heyy {first}! 👋\n\nconfession, our X bot sent you this dm, not me.\n\nif you ignore it, it'll follow up on its own. that's kind of the whole pitch.\n\nit's booked us 18+ calls so far and it runs linkedin too. want a 2 min video of how it works?",
+    "as promised, this is the bot following up.\n\nwe run the same system for YC startups, organic lead gen on X and LinkedIn. one of them got 100k views and 10+ enterprise calls booked from it.",
+    "follow-up number two, still no human involved.\n\nit finds founders the week they raise and likes their posts before it ever messages them, so nobody gets a cold hello.\n\nhere's the 2 min video anyway: " + BOT_VSL,
+  ],
+  li: [
+    "heyy {first}! 👋 thanks for connecting.\n\nconfession, our linkedin bot sent you this, not me.\n\nif you ignore it, it'll follow up on its own. that's kind of the whole pitch.\n\nit's booked us 18+ calls so far and it runs X too. want a 2 min video of how it works?",
+    "as promised, this is the bot following up.\n\nwe run the same system for YC startups, organic lead gen on LinkedIn and X. one of them got 100k views and 10+ enterprise calls booked from it.",
+    "follow-up number two, still no human involved.\n\nit finds founders the week they raise and visits their profile before it ever sends a request, so nobody gets a cold hello.\n\nhere's the 2 min video anyway: " + BOT_VSL,
+  ],
+  note: "{hook} Would love to connect :)",
+};
+const botFill = (t: string, name: unknown) => { const f = String(name ?? "").trim().split(/\s+/)[0] || ""; return t.replace(/heyy \{first\}!/g, f && f.length > 1 ? "heyy " + f + "!" : "heyy!").replace(/\{first\}/g, f); };
 const V2_DEFAULT: V2Texts = {
   first: "Here's the first one, the one I'd do this week.\n\n{idea1}\n\nQuick q so the other two actually land: what part of lead gen are you still doing yourself that you wish you weren't?",
   first_np: "One thing I'd do at {company} this week.\n\n{idea1}\n\nQuick q: what part of lead gen are you still doing yourself that you wish you weren't?",
@@ -1145,7 +1166,7 @@ async function xv2_prepare(b: any) {
   for (const r of all.filter((x: any) => x.row > h.row)) {
     if (done >= max) break;
     const c: Record<string, string> = {}; (h.cells as string[]).forEach((k, i) => { if (k) c[k] = String(r.cells?.[i] ?? ""); });
-    if (!c["Name"] || !c["X handle"] || !/^(to send|)$/i.test(c["Status"] || "") || /^X3/.test(c["Template"] || "") || queued.has(r.row)) continue;
+    if (!c["Name"] || !c["X handle"] || !/^(to send|)$/i.test(c["Status"] || "") || /^X4/.test(c["Template"] || "") || queued.has(r.row)) continue;
     if (Object.values(c).some((v) => v === "Followed us")) continue;
     { const x3 = await x3Compose(c, r.row);                                                     // (19 Nov) X is casual now
       await db.rpc("crm_call", { body: { action: "pipeline", row: r.row, name: c["Name"], company: c["Company"], cells: { Template: x3.tpl, "Opener (30-40 words)": x3.text } } });
@@ -1633,7 +1654,7 @@ async function plan(_b: any) {
     }
     if (li.stop || li.replied || !ACTIVE.test(l.stage)) continue;
     // (16 Nov) An old-style 3 ideas message still waiting to go to someone who just accepted becomes the v2 first message.
-    const oldQ = ts.find((t) => t.kind === "dm" && t.step === 0 && ["review", "ready"].includes(t.status) && !/^v2/.test(String(t.subject ?? "")));
+    const oldQ = ts.find((t) => t.kind === "dm" && t.step === 0 && ["review", "ready"].includes(t.status) && !/^v[23]/.test(String(t.subject ?? "")));
     if (oldQ && !li.dm && li.acc && ideasOf(l).length) {
       await db.from("crm_li_tasks").update({ subject: "v2", text: v2Fill(promised(l) || li.req ? set.v2.first : set.v2.first_np, l) }).eq("lead_id", l.id).eq("kind", "dm").eq("step", 0).in("status", ["review", "ready"]);
     }
@@ -1660,6 +1681,29 @@ async function plan(_b: any) {
     // (14 Nov) End to end: Reyansh approves the connection request only. Whoever accepts gets their 3 ideas as the next message,
     // sent on its own (no approval); people promised them who got something else first get them next.
     if (li.src === "connection" && !li.dm && (!l.fields?.li_icp?.at || notFit(l) || !/founder|\bceo\b|chief|owner|president|managing director/i.test(String(l.role ?? "")))) continue;
+    // (3 Dec) The bot sequence: people whose request went out with the plain note (li.seq = 3).
+    if (li.seq === 3) {
+      if (!li.acc && !li.dm) continue;
+      if (!li.dm) {
+        if (twin(l, "dm")) continue;
+        const t = had("dm", 0);
+        if (t?.status === "skipped") { await saveLi(l, { ...li, stop: "skipped" }); continue; }
+        if (t && t.status !== "failed") continue;
+        newRows.push({ lead_id: l.id, kind: "dm", step: 0, subject: "v3", text: botFill(BOT_SEQ.li[0], l.name), status: "ready" });
+        continue;
+      }
+      const n = (li.fu ?? 0) + 1, base = Date.parse(li.dm) || 0, last = Date.parse(li.last || li.dm) || 0;
+      if (n > BOT_DAYS.length) {
+        if (Date.now() - last > 4 * 864e5) { await saveLi(l, { ...li, stop: "no reply" }, { stage: "Cold lead" }); await log(l.id, "No reply to the bot's 3 LinkedIn messages. Moved to Cold lead.", "note"); finished++; }
+        continue;
+      }
+      if (Date.now() < base + BOT_DAYS[n - 1] * 86400e3 - 2 * 3600e3 || Date.now() - last < 20 * 3600e3) continue;
+      const step = 200 + n, t = had("followup", step);
+      if (t?.status === "skipped") { await saveLi(l, { ...li, fu: n, last: now() }); continue; }
+      if (t) continue;
+      newRows.push({ lead_id: l.id, kind: "followup", step, subject: "v3-" + n, text: botFill(BOT_SEQ.li[n], l.name), status: "ready" });
+      continue;
+    }
     // (16 Nov) Sequence v2: everyone who accepted and hasn't had a message yet, and everyone already on it.
     if (li.seq === 2 || (li.acc && !li.dm && (isOurs(l) || li.req || promised(l)))) {
       if (!li.dm) {
@@ -1765,9 +1809,8 @@ async function plan(_b: any) {
       let text = "";
       // (18 Nov) research first: the request waits (max 24 hours) for their lead page; the note offers it when it's ready
       // (22 Nov) at most 6 hours, not 24: a batch of new leads sat on "writing" all day while their pages queued up
-      const dr = await dropOfLead(l, 2), ds = dropState(dr, dr ? Date.parse(dr.created_at) + 6 * 3600e3 : undefined);
-      if (ds === "wait") continue;
-      const tpl = ds === "ready" ? "{hook} " + set.v2.note_drop : set.note;
+      // (3 Dec) bot sequence: the note promises nothing (no ideas, no list), so no research wait
+      const tpl = BOT_SEQ.note;
       if (notesLeft > 0) {
         text = fill(tpl, l, hooks.get(l.id) ?? "");
         if (text.length > 300) text = fill(tpl, l, "thanks for checking out my post.");
@@ -1776,7 +1819,7 @@ async function plan(_b: any) {
         notesLeft--;
       }
       // An approved signal was already OK'd on Leads > Signals, so its request goes straight out.
-      newRows.push({ lead_id: l.id, kind: "invite", step: 0, text, status: l.fields?.li?.signal_status === "approved" ? "ready" : status });
+      newRows.push({ lead_id: l.id, kind: "invite", step: 0, subject: "v3", text, status: l.fields?.li?.signal_status === "approved" ? "ready" : status });
     }
   }
   // Requests already written for people who turned out not to fit (after their research came in) are taken back.
@@ -1980,6 +2023,7 @@ async function done(b: any) {
   const stage: Record<string, unknown> = {};
   if (t.kind === "invite") {
     li.req = at; li.note = !!t.text; li.last = at; if (PROMISE_RE.test(String(t.text ?? ""))) li.promised = true;
+    if (t.subject === "v3" && !li.promised) li.seq = 3;
     if (/companies looking for what/i.test(String(t.text ?? ""))) li.drop_note = at;
     if (/^new$/i.test(lead.stage)) stage.stage = "Contacted";
     await log(lead.id, t.text ? "LinkedIn connection request sent, with this note:\n" + t.text : "LinkedIn connection request sent (no note left this month)");
@@ -1990,6 +2034,7 @@ async function done(b: any) {
   } else if (t.kind === "dm") {
     li.dm = at; li.last = at; li.fu = 0;
     if (t.subject === "v2" || t.subject === "v2x") { li.seq = 2; if (t.subject === "v2x") li.v2x = true; }
+    if (t.subject === "v3") li.seq = 3;
     if (t.subject === "fu1") li.fu_sent = [...new Set([...(li.fu_sent ?? []), 1])];
     if (/here they are|here are the 3 ideas/i.test(String(t.text ?? ""))) { li.tips_dm = at; lead.fields = { ...(lead.fields ?? {}), tips: { ...(lead.fields?.tips ?? {}), sent_at: at } }; }
     if (/^new$/i.test(lead.stage)) stage.stage = "Contacted";
@@ -3075,6 +3120,8 @@ async function x3_preview(b: any) { const out: any[] = []; for (const row of (b.
 const X3_B = "hey {first}, i might have a client who'd be a fit for what you're selling. lmk if you're taking on more leads right now?";
 const X3_NUDGE = "no worries if the timing's off {first}, just didn't want this to get buried";
 async function x3Compose(c: Record<string, string>, row: number): Promise<{ text: string; tpl: string }> {
+  // (3 Dec, Reyansh) new X first DMs are the bot sequence (X4); the A/B writer below is kept for reference
+  if (row >= 0) return { text: botFill(BOT_SEQ.x[0], c["Name"]), tpl: "X4" };
   const h = String(c["X handle"] ?? "").replace(/^@/, "").toLowerCase(), first = String(c["Name"] ?? "").trim().split(/\s+/)[0].toLowerCase() || "there";
   const { data: xp } = await db.from("crm_x_people").select("bio").eq("handle", h).maybeSingle();
   const bio = String((xp as any)?.bio ?? ""), sig = String(c["Signal (why now)"] ?? ""), seg = String(c["Segment"] ?? "");
@@ -3186,6 +3233,13 @@ async function xAutoFollowups(): Promise<number> {
     if (!name || !handle || c["Replied on"] || /^by hand/i.test(c["DM result"] || "") || /^(not specified|unknown)$/i.test(name.trim())) continue;
     if (Object.values(c).some((v) => v === "Followed us")) continue;   // (16 Nov) people who only followed us get no follow-ups
     const st = c["Status"] || "", sent = sheetTime(c["Sent on"]), f1 = sheetTime(c["FU1 sent"]);
+    if (/^X4/.test(c["Template"] || "")) {   // (3 Dec) the bot sequence: day 2, day 5, then nothing
+      const i = ["fu1", "fu2"].findIndex((k) => !done.has(r.row + ":" + k)); if (i < 0 || !sent) continue;
+      const lastAt = i === 0 ? sent : (sentAt.get(r.row + ":fu1") ?? 0);
+      if (!lastAt || !/^(sent|fu1 sent)$/i.test(st) || now < sent + BOT_DAYS[i] * 864e5 - 2 * 3600e3 || now - lastAt < 20 * 3600e3) continue;
+      add.push({ row: r.row, name, company: c["Company"] ?? "", handle, user_id: c["X user ID"] || null, kind: ["fu1", "fu2"][i], text: botFill(BOT_SEQ.x[i + 1], name), status: "ready", decided_by: "auto: bot seq" });
+      if (add.length >= 30) break; continue;
+    }
     if (/^X3/.test(c["Template"] || "")) {
       if (!sent || !/^sent$/i.test(st) || done.has(r.row + ":fu1") || now < sent + X3_NUDGE_DAYS * 864e5 - 2 * 3600e3) continue;
       add.push({ row: r.row, name, company: c["Company"] ?? "", handle, user_id: c["X user ID"] || null, kind: "fu1", text: X3_NUDGE.replace(/\{first\}/g, String(name).trim().split(/\s+/)[0].toLowerCase()), status: "ready", decided_by: "auto: x3 nudge" });
@@ -3309,13 +3363,13 @@ async function x_plan(b: any) {
         await db.from("crm_x_tasks").update({ text }).eq("id", t.id);
       }
     }
-    if (t.kind === "dm" && !/v3/.test(String(t.decided_by ?? ""))) {
+    if (t.kind === "dm" && !/v4/.test(String(t.decided_by ?? ""))) {
       try { const c = await pipeRow(t.row);
         if (c && /^(to send|)$/i.test(c["Status"] || "") && !Object.values(c).some((v) => v === "Followed us" || v === "Engaged with our post")) {
-          if (!/^X3/.test(c["Template"] || "")) { const x3 = await x3Compose(c, t.row); text = x3.text;
+          if (!/^X4/.test(c["Template"] || "")) { const x3 = await x3Compose(c, t.row); text = x3.text;
             await db.rpc("crm_call", { body: { action: "pipeline", row: t.row, name: c["Name"], company: c["Company"], cells: { Template: x3.tpl, "Opener (30-40 words)": x3.text } } }); }
           else text = String(c["Opener (30-40 words)"] || text);
-          await db.from("crm_x_tasks").update({ text, decided_by: String(t.decided_by ?? "") + " v3" }).eq("id", t.id);
+          await db.from("crm_x_tasks").update({ text, decided_by: String(t.decided_by ?? "") + " v4" }).eq("id", t.id);
         } } catch (_) { /* goes as it was */ }
     }
     if (false) {
