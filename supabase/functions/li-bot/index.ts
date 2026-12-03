@@ -119,23 +119,24 @@ type V2Texts = { first: string; first_np: string; first_x: string; fu: string[];
 const V2_DAYS = [3, 5, 8, 12];
 // ───────── "Our bot sent this" sequence (3 Dec, Reyansh) for NEW people on X and LinkedIn ─────────
 // From the first message we say a bot sent it: if they ignore it, it follows up on its own, and that is the pitch.
-// Day 0: the confession + 18+ calls + "want a 2 min video?". Day 2: the YC proof (100k views, 10+ enterprise calls).
-// Day 5: how it works + the VSL link. Then nothing more. A reply stops it. Each claim is said once.
+// Day 0: the confession (X bot on X, linkedin bot on LinkedIn, "we run it on the other one too") + "want a 2 min video?".
+// Day 2: the YC proof (100k views, 10+ enterprise calls). Day 5: it nudges people to book, 18+ calls booked + the VSL link.
+// Day 8: their free lead list. Day 12: we fix any bottleneck + sove7gn.org. A reply stops it. Each claim is said once.
 // X rows: Template X4. LinkedIn: li.seq = 3 (request note promises nothing, so the first DM owes nothing).
 const BOT_VSL = "https://youtu.be/gTgn6jZaj7w";
 const BOT_DAYS = [2, 5, 8, 12];   // (3 Dec) 5 messages: day 0, then follow-ups on day 2, 5, 8 (their lead list) and 12 (last)
 const BOT_SEQ = {
   x: [
-    "heyy {first}! 👋\n\nconfession, our X bot sent you this dm, not me.\n\nif you ignore it, it'll follow up on its own. that's kind of the whole pitch.\n\nit's booked us 18+ calls so far and it runs linkedin too. want a 2 min video of how it works?",
+    "heyy {first}! 👋\n\nconfession, our X bot sent you this dm, not me.\n\nif you ignore it, it'll follow up on its own. that's kind of the whole pitch.\n\nit does linkedin too, want a 2 min video of how it works?",
     "as promised, this is the bot following up.\n\nwe run the same system for YC startups, organic lead gen on X and LinkedIn. one of them got 100k views and 10+ enterprise calls booked from it.",
-    "follow-up number two, still no human involved.\n\nit finds founders the week they raise and likes their posts before it ever messages them, so nobody gets a cold hello.\n\nhere's the 2 min video anyway: " + BOT_VSL,
+    "follow-up number two, still no human involved.\n\nwhen someone agrees to a call, it nudges them to book on its own. we've booked 18+ calls through it.\n\nhere's the 2 min video anyway: " + BOT_VSL,
     "follow-up number three, and this one comes with a gift.\n\nthe bot went looking for people who need what {company} sells right now and found {n}. the strongest: {top_line}\n\nhere's your lead list, free: {link}",
     "last one from the bot, promise.\n\nwhatever's slowing you down right now, we fix it: going viral on X, LinkedIn or Instagram, money leaking out of your funnel, or organic leads that actually book calls.\n\nreply with your biggest bottleneck and a human (me) takes it from here.\n\nsove7gn.org",
   ],
   li: [
-    "heyy {first}! 👋 thanks for connecting.\n\nconfession, our linkedin bot sent you this, not me.\n\nif you ignore it, it'll follow up on its own. that's kind of the whole pitch.\n\nit's booked us 18+ calls so far and it runs X too. want a 2 min video of how it works?",
+    "heyy {first}! 👋 thanks for connecting.\n\nconfession, our linkedin bot sent you this, not me.\n\nif you ignore it, it'll follow up on its own. that's kind of the whole pitch.\n\nwe run it on X too, want a 2 min video of how it works?",
     "as promised, this is the bot following up.\n\nwe run the same system for YC startups, organic lead gen on LinkedIn and X. one of them got 100k views and 10+ enterprise calls booked from it.",
-    "follow-up number two, still no human involved.\n\nit finds founders the week they raise and visits their profile before it ever sends a request, so nobody gets a cold hello.\n\nhere's the 2 min video anyway: " + BOT_VSL,
+    "follow-up number two, still no human involved.\n\nwhen someone agrees to a call, it nudges them to book on its own. we've booked 18+ calls through it.\n\nhere's the 2 min video anyway: " + BOT_VSL,
     "follow-up number three, and this one comes with a gift.\n\nthe bot went looking for people who need what {company} sells right now and found {n}. the strongest: {top_line}\n\nhere's your lead list, free: {link}",
     "last one from the bot, promise.\n\nwhatever's slowing you down right now, we fix it: going viral on X, LinkedIn or Instagram, money leaking out of your funnel, or organic leads that actually book calls.\n\nreply with your biggest bottleneck and a human (me) takes it from here.\n\nsove7gn.org",
   ],
