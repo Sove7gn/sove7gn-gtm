@@ -139,6 +139,17 @@ async function apolloFind(r: any): Promise<{ email?: string; tz?: string; error?
   }
   return p?.email ? { email: M.normEmail(p.email), tz: p.time_zone } : { error: "Apollo has no email for them" };
 }
+/** (8 Dec) No website anywhere: ask Exa (through Composio, pinned to our default Exa account) for the company's own site. "" if nothing matches. */
+async function exaDomain(company: string): Promise<string> {
+  const co = M.cleanCompany(company); if (!CMP || co.length < 3) return "";
+  try {
+    const res = await fetch("https://connect.composio.dev/mcp", { method: "POST", headers: { "x-consumer-api-key": CMP, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: "EXA_SEARCH", arguments: { query: co + " startup official website", numResults: 8 }, account: "exa_onager-half" }], sync_response_to_workbench: false, thought: "Company website for the email pipeline" } } }) });
+    const txt = await res.text(); if (!res.ok) return "";
+    const line = txt.match(/^data: (.*)$/m), j = JSON.parse(line ? line[1] : txt), out = JSON.parse(j.result?.content?.[0]?.text ?? "{}"), one = out?.data?.results?.[0]?.response;
+    return M.pickDomain(co, ((one?.data?.results ?? []) as any[]).map((x) => String(x.url ?? "")));
+  } catch (_) { return ""; }
+}
 async function mvCheck(email: string): Promise<{ result: string; sub: string; credits: number | null }> {
   if (!MV) throw new Error("no MILLIONVERIFIER_API_KEY");
   const r = await fetch("https://api.millionverifier.com/api/v3/?api=" + encodeURIComponent(MV) + "&email=" + encodeURIComponent(email) + "&timeout=10"), j = await r.json().catch(() => ({}));
@@ -180,7 +191,13 @@ async function enrichOne(r: any, c: Cfg, tpl: M.Templates) {
       // (8 Dec) no website in the CRM: use the domain the lead page research found for their company
       let site = String(lead?.website ?? "");
       if (!M.siteDomain(site)) { const { data: dr } = await db.from("crm_lead_drops").select("domain,icp:stage->icp->domain").eq("lead_id", r.lead_id).order("created_at", { ascending: false }).limit(3); site = String((dr ?? []).map((x: any) => x.domain || x.icp).find((x: any) => x && M.siteDomain(String(x))) ?? ""); }
+      if (!M.siteDomain(site) && r.company) { site = await exaDomain(r.company); if (site && r.lead_id) await db.from("crm_leads").update({ website: "https://" + site }).eq("id", r.lead_id).or("website.is.null,website.eq."); }
       let g; try { g = await guessFind(r, site); } catch (e) { await setR({ error: "Verification failed, will retry: " + clip((e as Error).message, 100) }); return "retry"; }
+      // (8 Dec) the CRM's website can be wrong (an old or look-alike domain): when every guess there is invalid, try the domain Exa finds once
+      if (!g.email && !g.catchAll && g.tried && r.company) {
+        const alt = await exaDomain(r.company);
+        if (alt && alt !== M.siteDomain(site)) { try { const g2 = await guessFind(r, alt); g = { ...g2, tried: g.tried + g2.tried }; } catch (_) { /* keep the first result */ } }
+      }
       if (g.email) { email = g.email; src = "guess"; v = g.v!; }
       else if (g.catchAll) { await setR({ stage: "rejected", email: g.catchAll, email_source: "guess", email_found_at: now(), verify_result: "catch_all", verified_at: now(), error: "Verification: catch_all (their domain accepts every address, so none can be confirmed)" }); return "rejected"; }
       else if (aErr) { await setR({ email_source: "guess_tried", error: aErr + (g.tried ? ": none of the usual address patterns verified" : " and their company website isn't in the CRM") + ". Looked up again automatically once Apollo has credits." }); return "retry"; }

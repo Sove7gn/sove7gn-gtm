@@ -185,3 +185,15 @@ Deno.test("cleanCompany: domain endings and legal suffixes", () => {
   assertEquals(M.cleanCompany("Paradev (formerly Superset)"), "Paradev");
   assertEquals(M.cleanCompany("Human Archive"), "Human Archive");
 });
+
+Deno.test("pickDomain finds the company's own site, not directories", () => {
+  assertEquals(M.pickDomain("Hyphenbox", ["https://www.ycombinator.com/companies/hyphenbox", "https://usehyphen.com/"]), "usehyphen.com");
+  assertEquals(M.pickDomain("Paradev (formerly Superset)", ["https://techcrunch.com/x", "https://www.paradev.ai/about"]), "paradev.ai");
+  assertEquals(M.pickDomain("Almanac", ["https://www.linkedin.com/company/almanac", "https://almanac.io"]), "almanac.io");
+  assertEquals(M.pickDomain("Antigen", ["https://www.crunchbase.com/organization/antigen", "https://randomblog.com/antigen"]), "");
+  assertEquals(M.pickDomain("Fibr AI", ["https://fibr.ai/"]), "fibr.ai");
+  assertEquals(M.pickDomain("Hyphenbox", ["https://hyphenbox.com/"]), "hyphenbox.com");
+  assertEquals(M.siteDomain("https://www.x.com/acme"), "");
+  assertEquals(M.siteDomain("https://linkedin.com/company/a"), "");
+  assertEquals(M.pickDomain("Almanac", ["https://x.com/almanac", "https://usealmanac.com/"]), "usealmanac.com");
+});

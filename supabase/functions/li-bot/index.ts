@@ -586,15 +586,7 @@ async function findLiExa(name: string, company: string): Promise<string> {
   const hit = (j.results ?? []).find((x: any) => /linkedin\.com\/in\//.test(x.url) && String(x.title ?? "").toLowerCase().includes(first)) ?? (j.results ?? []).find((x: any) => /linkedin\.com\/in\//.test(x.url));
   return hit ? String(hit.url).split("?")[0] : "";
 }
-async function findXExa(name: string, company: string): Promise<string> {
-  const r = await exaFetch("https://api.exa.ai/search", { method: "POST", headers: { "x-api-key": EXA, "Content-Type": "application/json" },
-    body: JSON.stringify({ query: name + " " + company + " on X", includeDomains: ["x.com", "twitter.com"], numResults: 8 }) });
-  const j: any = r.ok ? await r.json() : {}; const first = String(name).split(/\s+/)[0].toLowerCase();
-  const hs = (j.results ?? []).map((x: any) => ({ h: (String(x.url).match(/(?:x|twitter)\.com\/(\w{1,15})(?:[/?#]|$)/i) || [])[1] || "", t: String(x.title ?? "") + " " + String(x.author ?? "") }))
-    .filter((x: any) => x.h && !/^(home|search|i|intent|share|hashtag|explore|status)$/i.test(x.h));
-  const hit = hs.find((x: any) => x.t.toLowerCase().includes(first)) ?? null;
-  return hit ? hit.h : await findX(name, company).catch(() => "");
-}
+async function findXExa(name: string, company: string): Promise<string> { return await findX(name, company); }   // (8 Dec) Exa mirrors + links, see findX
 async function comp_send(b: any) {
   const who = b.who === "x" ? "x" : "li", key = String(b.key ?? ""), to = String(b.to ?? "");
   const setKey = who === "x" ? "comp_audience" : "li_comp_people";
@@ -911,30 +903,78 @@ async function headlineOf(pid: string, name: string): Promise<{ role: string; co
 }
 // guess: the founder was matched by company name only (Product Hunt's feed names the hunter, not the makers), so the lead comes
 // in Warm, for Reyansh to check on Leads > Signals, and the bot doesn't write them a request on its own.
-// Their X account (14 Nov): twitterapi.io's people search by name. A match needs the same name, and their bio or website naming
-// the company (or an exact name match when the company is a common word). Exa no longer indexes X profiles.
-async function findX(name: string, company: string): Promise<string> {
-  if (!TWAPI || !name) return "";
-  try {
-    const r = await fetch("https://api.twitterapi.io/twitter/user/search?query=" + encodeURIComponent(name), { headers: { "X-API-Key": TWAPI } });
-    if (!r.ok) throw new XDown("twitterapi.io answered " + r.status);   // (8 Dec) out of credits must not be saved as "no X account"
-    const users = ((await r.json()).users ?? []) as any[];
-    const norm = (x: unknown) => String(x ?? "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
-    const n = norm(name), co = norm(String(company).replace(/\b(inc|labs?|ai|hq|co)\b/gi, "")), first = norm(name.split(/\s+/)[0]);
-    const scored = users.map((u) => { const nm = norm(u.name), bio = norm(String(u.description ?? "") + " " + String(u.url ?? "") + " " + JSON.stringify(u.entities ?? ""));
-      return { u, s: (nm === n ? 2 : nm.includes(first) ? 1 : 0) + (co.length >= 3 && bio.includes(co) ? 3 : 0) }; }).filter((x) => x.s >= 3 || (x.s === 2 && users.length <= 3));
-    scored.sort((a, b) => b.s - a.s);
-    return scored[0] ? String(scored[0].u.userName ?? scored[0].u.username ?? scored[0].u.screen_name ?? "") : "";
-  } catch (e) { if (e instanceof XDown) throw e; return ""; }
-}
+// Their X account (8 Dec): found with Exa, not twitterapi.io. Exa doesn't index x.com itself, but it does index X mirror sites
+// (nitter/xcancel-style pages: host/HANDLE or host/HANDLE/status/ID) and pages that link to x.com (YC pages, personal sites,
+// launch posts). A handle only counts when it carries the person's name (or a mirror page for it is titled with their name).
+// A status ID is a snowflake, so it dates their posts: that's how we tell if they're active (posted in the last 45 days).
 class XDown extends Error {}
-/** (8 Dec) Days since their newest post on X, or null if they never posted. Throws XDown if X can't be read right now. */
+const xSeen_ = new Map<string, number>();   // handle (lowercase) -> newest post time seen in this run (ms)
+const X_BAD = /^(home|intent|share|i|search|hashtag|explore|login|signup|settings|messages|notifications|compose|privacy|tos|about|status|statuses|widgets|jobs|search-advanced|following|followers|web)$/i;
+const xSnow = (id: string) => { try { return Number((BigInt(id) >> 22n) + 1288834974657n); } catch (_) { return 0; } };
+const xNorm = (x: unknown) => String(x ?? "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
+type XHit = { h: string; n: number; last: number; title: boolean };
+function xHits(results: any[]): Map<string, XHit> {
+  const out = new Map<string, XHit>();
+  const add = (h: string, id: string, title: boolean) => {
+    if (!h || X_BAD.test(h)) return;
+    const k = h.toLowerCase(), c = out.get(k) ?? { h, n: 0, last: 0, title: false };
+    c.n++; if (id) c.last = Math.max(c.last, xSnow(id)); if (title) c.title = true; out.set(k, c);
+  };
+  for (const r of results ?? []) {
+    const urls = [String(r.url ?? ""), ...((r.extras?.links ?? []) as string[]).map(String)];
+    for (const u of urls) {
+      let m = u.match(/^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/([A-Za-z0-9_]{2,15})(?:\/status\/(\d{12,20}))?(?:[/?#]|$)/i);
+      if (m) { add(m[1], m[2] ?? "", false); continue; }
+      m = u.match(/^https?:\/\/(?:www\.)?[a-z0-9.-]+\.[a-z]{2,}\/([A-Za-z0-9_]{2,15})\/status(?:es)?\/(\d{15,20})/i);   // mirror post page
+      if (m) { add(m[1], m[2], false); continue; }
+    }
+    // a mirror's profile page (nitter.xx/HANDLE) whose title is the person's name
+    const pm = String(r.url ?? "").match(/^https?:\/\/(?:www\.)?([a-z0-9.-]*(?:nitter|xitter|xcancel|twstalker|teapawt|sotwe|twuko|twitt|tweet)[a-z0-9.-]*)\/([A-Za-z0-9_]{2,15})\/?$/i);
+    if (pm) { const k = pm[2].toLowerCase(), c = out.get(k) ?? { h: pm[2], n: 0, last: 0, title: false }; c.n++; c.title = c.title || !!r.title; (c as any).t = String(r.title ?? ""); out.set(k, c); }
+  }
+  return out;
+}
+async function xExaSearch(query: string): Promise<any[]> {
+  let r: Response;
+  try { r = await exaFetch("https://api.exa.ai/search", { method: "POST", headers: { "x-api-key": EXA, "Content-Type": "application/json" }, body: JSON.stringify({ query, numResults: 10, contents: { extras: { links: 40 } } }) }); }
+  catch (e) { throw new XDown("Exa: " + String((e as Error).message ?? e).slice(0, 120)); }
+  if (!r.ok) throw new XDown("Exa answered " + r.status);
+  return ((await r.json().catch(() => ({}))).results ?? []) as any[];
+}
+/** Their X handle via Exa ("" if none matches their name). Throws XDown when Exa can't be searched right now. */
+async function xExaLookup(name: string, company: string): Promise<string> {
+  const parts = String(name ?? "").replace(/\(.*?\)/g, " ").split(/\s+/).map(xNorm).filter(Boolean);
+  if (!parts.length) return "";
+  const first = parts[0], last = parts.length > 1 ? parts[parts.length - 1] : "", lastFull = last.length >= 3;
+  const co = String(company ?? "").replace(/\(.*?\)/g, " ").replace(/^unknown$/i, "").trim();
+  const hits = xHits(await xExaSearch(name.replace(/\(.*?\)/g, " ").trim() + (co ? " " + co : "") + " on X (Twitter)"));
+  const score = (c: XHit) => {
+    const hn = xNorm(c.h), t = xNorm((c as any).t ?? "");
+    if (first.length >= 3 && hn.includes(first) && lastFull && hn.includes(last)) return 3;             // ankurgoyal2204, SardaChaitanya
+    if (c.title && first.length >= 3 && t.startsWith(first) && (!last || (lastFull ? t.includes(last) : t.startsWith(first + last)))) return 2;   // nitter.xx/hereandabhi "Abhinav Agarwal"
+    if (!lastFull && first.length >= 4 && hn.includes(first)) return 2;                                   // "Abhay G." -> abhaygupta_eth
+    if (lastFull && last.length >= 4 && hn.includes(last) && hn.startsWith(first[0])) return 2;          // sbohra
+    if (!last && first.length >= 5 && hn === first) return 2;
+    return 0;
+  };
+  const best = [...hits.values()].map((c) => ({ c, s: score(c) })).filter((x) => x.s >= 2).sort((a, b) => b.s - a.s || b.c.n - a.c.n || b.c.last - a.c.last)[0];
+  if (!best) return "";
+  if (best.c.last) xSeen_.set(best.c.h.toLowerCase(), best.c.last);
+  return best.c.h;
+}
+async function findX(name: string, company: string): Promise<string> {
+  if (!name) return "";
+  try { return await xExaLookup(name, company); } catch (_) { return ""; }
+}
+/** (8 Dec) Days since their newest post on X that Exa can see, or null if none. Throws XDown if Exa can't be searched right now. */
 async function xLastPostDays(handle: string): Promise<number | null> {
-  const r = await fetch("https://api.twitterapi.io/twitter/user/last_tweets?userName=" + encodeURIComponent(handle), { headers: { "X-API-Key": TWAPI } });
-  if (!r.ok) throw new XDown("twitterapi.io answered " + r.status);
-  const j: any = await r.json().catch(() => ({})), tw: any[] = j?.data?.tweets ?? j?.tweets ?? [];
-  const t = tw.map((x) => Date.parse(String(x.createdAt ?? x.created_at ?? ""))).filter((x) => !isNaN(x));
-  return t.length ? Math.floor((Date.now() - Math.max(...t)) / 864e5) : null;
+  const k = handle.toLowerCase(), days = (ms: number) => Math.floor((Date.now() - ms) / 864e5);
+  let ms = xSeen_.get(k) ?? 0;
+  if (!ms || days(ms) > 45) {   // nothing recent in the first search: look for their posts by handle
+    const h = xHits(await xExaSearch("@" + handle + " on X")).get(k);
+    if (h?.last) ms = Math.max(ms, h.last);
+  }
+  return ms ? Math.max(0, days(ms)) : null;
 }
 const WHY: Record<string, string> = { funding: "Just raised: founders spend on GTM right after a round, and they're hiring for it now.",
   hiring: "Hiring for growth or GTM: they need pipeline now, and we can run it faster than a new hire can ramp.",
@@ -1265,16 +1305,17 @@ async function x_from_li(b: any) {
   let looked = 0, added = 0, none = 0, inactive = 0; const people: string[] = [];
   for (const l of live) {
     if (looked >= +(b.max ?? 12) && !l.x_handle) continue;
-    let h = String(l.x_handle ?? "").replace(/^@/, "");
+    let h = String(l.x_handle ?? "").replace(/^@/, ""); const hadHandle = !!h;
     if (!h) {
       if (l.fields?.x_li?.looked) continue;
       looked++;
-      try { h = await findX(l.name, l.company ?? ""); } catch (_) { looked--; break; }   // X can't be read (credits): try again later, save nothing
+      try { h = await xExaLookup(l.name, l.company ?? ""); } catch (_) { looked--; break; }   // Exa can't be searched right now: try again later, save nothing
       l.fields = { ...(l.fields ?? {}), x_li: { looked: now(), found: h || "" } };
       await db.from("crm_leads").update({ fields: l.fields, ...(h ? { x_handle: "@" + h } : {}) }).eq("id", l.id);
       if (!h) { none++; continue; }
     }
     if (!l.fields?.x_li?.active_at) {
+      if (hadHandle) { if (looked >= +(b.max ?? 12)) continue; looked++; }   // (8 Dec) every Exa search counts toward the run's cap
       let days: number | null; try { days = await xLastPostDays(h); } catch (_) { break; }
       l.fields = { ...(l.fields ?? {}), x_li: { ...(l.fields?.x_li ?? {}), last_post_days: days, ...(days != null && days <= 45 ? { active_at: now() } : { inactive: now() }) } };
       await db.from("crm_leads").update({ fields: l.fields }).eq("id", l.id);
@@ -3018,7 +3059,8 @@ async function briefs(b: any) {
   // The 15 minute job also writes the 3 tips for anyone who said yes to them.
   const tp: any = b.force_id ? {} : await tips({ limit: 4 }).catch(() => ({}));
   if (!b.force_id) await li_move({}).catch(() => ({}));
-  if (!b.force_id) await x_from_li({ max: 6 }).catch(() => ({}));
+  // (8 Dec) X handles now come from Exa (a few seconds a search), so the lookup runs after the answer goes back to the extension
+  if (!b.force_id) { const pr = x_from_li({ max: 4 }).catch(() => ({})); let bg = false; try { const er = (globalThis as any).EdgeRuntime; if (er?.waitUntil) { er.waitUntil(pr); bg = true; } } catch (_) {} if (!bg) await pr; }
   if (!b.force_id) await xv2_prepare({ max: 2 }).catch(() => ({}));
   if (!b.force_id) await drops_apply().catch(() => ({}));       // (18 Nov) queued first messages get their lead page    // (16 Nov) X first DMs get their v2 opener ahead       // (15 Nov) LinkedIn leads into the X pipeline, X handle found by the bot
   if (!b.force_id) await magnets_check({}).catch(() => ({}));

@@ -14,7 +14,22 @@ export const normEmail = (e: string) => String(e ?? "").trim().toLowerCase();
 /** The company's email domain from its website ("https://www.acme.ai/about" -> "acme.ai"), or "" if there isn't a usable one. */
 export function siteDomain(site: string): string {
   const d = String(site ?? "").trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").split(/[\/?#:\s]/)[0];
-  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) && !/(linkedin|twitter|x|ycombinator|crunchbase|notion|github|medium|substack|wellfound)\.(com|so|co|io)$/.test(d) ? d : "";
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) && !/(?:^|\.)(linkedin|twitter|x|ycombinator|crunchbase|notion|github|medium|substack|wellfound)\.(com|so|co|io)$/.test(d) ? d : "";
+}
+/** (8 Dec) The company's own domain from search result URLs: the first one whose name matches the company ("Hyphenbox" -> usehyphen.com,
+ *  "Paradev (formerly Superset)" -> paradev.ai). News, directories and social sites never count. "" if none matches. */
+export function pickDomain(company: string, urls: string[]): string {
+  const key = String(company ?? "").replace(/\(.*?\)/g, " ").toLowerCase().replace(/[,\s]+(inc|llc|ltd|corp|co|gmbh|pbc)\.?\s*$/i, "").replace(/\.(io|ai|com|co|app|xyz|dev|so|tech)$/i, "").replace(/[^a-z0-9]/g, "");
+  if (key.length < 3) return "";
+  const BAD = /(?:^|\.)(ycombinator|crunchbase|producthunt|techcrunch|wikipedia|bloomberg|tracxn|pitchbook|glassdoor|apollo|zoominfo|rocketreach|cbinsights|forbes|youtube|facebook|instagram|reddit|f6s|angel|indeed|lever|greenhouse|ashbyhq|workable|google|apple|microsoft|amazon|medium|substack|github|notion|linkedin|twitter|x|wellfound|businesswire|prnewswire|yahoo|inc42|yourstory|economictimes|vcnewsnetwork|fundraiseinsider|exa|clutch|g2|capterra|trustpilot)\./;
+  for (const u of urls) {
+    const d = siteDomain(u); if (!d || BAD.test(d + ".")) continue;
+    const label = d.split(".").slice(-2)[0].replace(/^(use|get|try|join|go|with|hey|meet|the)(?=[a-z]{4})/, "").replace(/(hq|app|labs|ai|inc)$/, "").replace(/[^a-z0-9]/g, "");
+    if (label.length < 3) continue;
+    let n = 0; while (n < label.length && n < key.length && label[n] === key[n]) n++;
+    if (key.includes(label) || label.includes(key) || n >= Math.min(5, key.length, label.length)) return d;
+  }
+  return "";
 }
 /** (28 Nov) Fallback when Apollo can't help: the usual founder address patterns, most common first. Every guess must still pass MillionVerifier as "ok". */
 export function guessEmails(name: string, site: string): string[] {
