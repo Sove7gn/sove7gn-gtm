@@ -3015,7 +3015,7 @@ class Component extends DCLogic {
         copyTips:e=>{e&&e.stopPropagation&&e.stopPropagation();this.copy(((l.fields||{}).tips||{}).text,'tp'+l.id,'3 tips copied. Paste them in the LinkedIn chat, then press Mark sent on Leads > All leads.');const u=x.urn?'https://www.linkedin.com/messaging/compose/?recipient='+encodeURIComponent(x.urn):l.linkedin;if(u)window.open(u,'_blank','noopener');},
         hasBrief:col==='booked'&&!!((l.fields||{}).brief||{}).at,hasDossier:isGtmCall(l),openDossier:e=>{e&&e.stopPropagation&&e.stopPropagation();this.openDossier(l.id);},
         details,status,stC:out||(t&&t.status==='failed')?'var(--bad)':waiting?'#0a66c2':'var(--ink-3)',
-        hasMsg:!!waiting,msg:tx,msgKind:t?kindLabel(t):'',chars:t&&t.kind==='invite'?tx.length+'/300':'',editing,preview:!editing,
+        tid:waiting?t.id:null,hasMsg:!!waiting,msg:tx,msgKind:t?kindLabel(t):'',chars:t&&t.kind==='invite'?tx.length+'/300':'',editing,preview:!editing,
         edit:e=>{e&&e.stopPropagation&&e.stopPropagation();this.setState(z=>({lpEdit:{...(z.lpEdit||{}),[l.id]:true}}));},
         onMsg:e=>{const v=e.target.value;this.setState(z=>({lbtEd:{...(z.lbtEd||{}),[t.id]:v}}));},
         saveMsg:()=>{const v=(this.state.lbtEd||{})[t&&t.id];if(!t||v==null||v===t.text)return;if(t.kind==='invite'&&v.length>300){this.toast('A connection note can be 300 characters at most.',true);return;}AK.lbtSet(t.id,{text:v});},
@@ -4844,7 +4844,19 @@ function pgBots(){
 }
 
 /* ---------- Pipelines: wider cards, expand a column, ✋ on every card ---------- */
+/* (8 Dec) tick several LinkedIn cards, then approve or skip them in one go (one save for all of them) */
+const liSelBox=tid=>{const on=!!(V.liSel||{})[tid];return '<label class="lnk" style="display:inline-flex;gap:4px;align-items:center;font-size:12px;cursor:pointer;margin-right:auto"'+act(()=>{})+'><input type="checkbox" '+(on?'checked ':'')+inp(e=>{V.liSel=V.liSel||{};if(e.target.checked)V.liSel[tid]=1;else delete V.liSel[tid];schedule();})+'> Select</label>';};
+function liSelBar(B){
+  const waiting=[].concat(...(B.cols||[]).map(c=>(c.cards||[]).filter(k=>k.tid).map(k=>k.tid))),sel=Object.keys(V.liSel||{}).filter(id=>waiting.includes(id));
+  if(!canEdit()||!waiting.length)return '';
+  const go=(status,label)=>{const ids=sel.slice();if(!ids.length)return;if(!confirm(label+' '+ids.length+(ids.length===1?' person':' people')+'?'))return;V.liSel={};schedule();
+    AK.lbtSet(ids,{status}).then(ok=>{if(ok)L.toast((status==='ready'?'Approved ':'Skipped ')+ids.length+'. '+(status==='ready'?'The bot sends them at up to 20 requests a day, 2 at a time.':'The bot won’t message them.'));});};
+  return '<div class="bar" style="margin-top:12px;position:sticky;top:0;z-index:5;background:var(--bg,#fff);padding:6px 0"><span class="note"><b>'+sel.length+'</b> selected of '+waiting.length+' waiting for approval</span><span class="sp"></span>'
+    +btn(sel.length===waiting.length?'Clear':'Select all '+waiting.length,()=>{V.liSel=sel.length===waiting.length?{}:Object.fromEntries(waiting.map(id=>[id,1]));schedule();},'sm ghost')
+    +(sel.length?btn('Approve '+sel.length,()=>go('ready','Approve'),'pri sm')+btn('Skip '+sel.length,()=>go('skipped','Skip'),'sm')+btn('Clear',()=>{V.liSel={};schedule();},'sm ghost'):'')+'</div>';
+}
 function board(B,plat){
+  if(plat==='li'&&!board._in){board._in=1;try{return liSelBar(B)+board(B,plat);}finally{board._in=0;}}
   const cols=(B.cols||[]);const ex=V.pexp&&V.pexp.plat===plat?cols.find(c=>c.id===V.pexp.id):null;
   if(ex)return '<div class="bar" style="margin-top:12px">'+btn('← Back to the board',()=>{V.pexp=null;schedule();},'sm')+'<b style="margin-left:8px">'+esc(plainWords(ex.name))+'</b><span class="cnt">'+esc(ex.n)+'</span><span class="sp"></span>'+(ex.hasAll&&canEdit()?btn('Approve all',ex.all,'pri sm'):'')+'</div>'
     +'<div class="kgrid">'+(ex.cards||[]).map(k=>kcard(k,plat)).join('')+'</div>';
@@ -4885,7 +4897,7 @@ function kcard(k,plat){
     +(k.sub?'<div class="ell k2-s">'+esc(k.sub)+'</div>':'')+((pf=>pf?'<div class="ell k2-s" style="color:#6941C6;font-size:12px" title="Where we pulled them from">↳ '+esc(pf)+'</div>':'')(pulledFrom(l,c)))+(k.one?'<div class="k2-o">'+esc(k.one)+'</div>':'')+(chips?'<div class="k2-c">'+chips+'</div>':'')
     +(k.status?'<div class="k2-st">'+esc(plainWords(k.status))+'</div>':'')
     +(k.next?(k.nextMsg?'<details class="k2-next" onclick="event.stopPropagation()"><summary>'+esc(k.next)+'</summary><div class="msgbox">'+esc(k.nextMsg)+'</div></details>':'<div class="k2-next">'+esc(k.next)+'</div>'):'')
-    +(k.hasMsg&&canEdit()&&!hand?'<div class="k2-a">'+btn('Approve',k.approve,'pri sm')+btn('Skip',k.skip,'sm ghost')+'</div>':'')
+    +(k.hasMsg&&canEdit()&&!hand?'<div class="k2-a">'+(plat==='li'&&k.tid?liSelBox(k.tid):'')+btn('Approve',k.approve,'pri sm')+btn('Skip',k.skip,'sm ghost')+'</div>':'')
     +(!k.hasMsg&&!k.isFailed&&canEdit()&&!hand&&/^(Writing the request|Looking them up)/.test(k.status||'')?'<div class="k2-a">'+btn('Write it now',()=>{AK.lbtRun();L.toast('Writing the request now. About 30 seconds, then Approve shows here.');},'sm')+'</div>':'')
     +(k.isFailed&&canEdit()?'<div class="k2-a">'+btn('Try again',k.retry,'sm')+'</div>':'')
     +(k.hasDraft?'<div class="k2-a">'+btn('Copy reply',k.copyDraft,'sm')+'</div>':'')+(k.hasTips?'<div class="k2-a">'+btn('Copy 3 ideas',k.copyTips,'sm')+'</div>':'')

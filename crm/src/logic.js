@@ -2020,7 +2020,7 @@ class Component extends DCLogic {
         copyTips:e=>{e&&e.stopPropagation&&e.stopPropagation();this.copy(((l.fields||{}).tips||{}).text,'tp'+l.id,'3 tips copied. Paste them in the LinkedIn chat, then press Mark sent on Leads > All leads.');const u=x.urn?'https://www.linkedin.com/messaging/compose/?recipient='+encodeURIComponent(x.urn):l.linkedin;if(u)window.open(u,'_blank','noopener');},
         hasBrief:col==='booked'&&!!((l.fields||{}).brief||{}).at,hasDossier:isGtmCall(l),openDossier:e=>{e&&e.stopPropagation&&e.stopPropagation();this.openDossier(l.id);},
         details,status,stC:out||(t&&t.status==='failed')?'var(--bad)':waiting?'#0a66c2':'var(--ink-3)',
-        hasMsg:!!waiting,msg:tx,msgKind:t?kindLabel(t):'',chars:t&&t.kind==='invite'?tx.length+'/300':'',editing,preview:!editing,
+        tid:waiting?t.id:null,hasMsg:!!waiting,msg:tx,msgKind:t?kindLabel(t):'',chars:t&&t.kind==='invite'?tx.length+'/300':'',editing,preview:!editing,
         edit:e=>{e&&e.stopPropagation&&e.stopPropagation();this.setState(z=>({lpEdit:{...(z.lpEdit||{}),[l.id]:true}}));},
         onMsg:e=>{const v=e.target.value;this.setState(z=>({lbtEd:{...(z.lbtEd||{}),[t.id]:v}}));},
         saveMsg:()=>{const v=(this.state.lbtEd||{})[t&&t.id];if(!t||v==null||v===t.text)return;if(t.kind==='invite'&&v.length>300){this.toast('A connection note can be 300 characters at most.',true);return;}AK.lbtSet(t.id,{text:v});},
