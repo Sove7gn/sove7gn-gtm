@@ -28,7 +28,7 @@ async function exaFetch(url: string, init: RequestInit): Promise<Response> {
       const res = await fetch("https://connect.composio.dev/mcp", { method: "POST",
         headers: { "x-consumer-api-key": CMP_KEY_, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL",
-          arguments: { tools: [{ tool_slug: "EXA_SEARCH", arguments: args }], sync_response_to_workbench: false, thought: "CRM job search" } } }) });
+          arguments: { tools: [{ tool_slug: "EXA_SEARCH", arguments: args, account: "exa_onager-half" }], sync_response_to_workbench: false, thought: "CRM job search" } } }) });
       const txt = await res.text();
       if (!res.ok) throw new Error("Composio answered " + res.status + ": " + txt.slice(0, 160));
       const line = txt.match(/^data: (.*)$/m);

@@ -40,7 +40,7 @@ type Spend = { cost: number; searched: number };
 async function exa(args: Record<string, unknown>, sp: Spend): Promise<any> {
   for (let i = 0; i < 2; i++) {
     try {
-      const out = await mcp("COMPOSIO_MULTI_EXECUTE_TOOL", { tools: [{ tool_slug: "EXA_SEARCH", arguments: args }], sync_response_to_workbench: false, thought: "lead drop research" });
+      const out = await mcp("COMPOSIO_MULTI_EXECUTE_TOOL", { tools: [{ tool_slug: "EXA_SEARCH", arguments: args, account: "exa_onager-half" }], sync_response_to_workbench: false, thought: "lead drop research" });
       const one = out?.data?.results?.[0]?.response;
       if (!one?.successful) throw new Error("Exa: " + String(one?.error ?? "no result").slice(0, 160));
       let d = one.data;

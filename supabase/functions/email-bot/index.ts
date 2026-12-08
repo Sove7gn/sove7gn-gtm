@@ -177,7 +177,10 @@ async function enrichOne(r: any, c: Cfg, tpl: M.Templates) {
     } else if (c.apollo) aErr = "Apollo is out of credits";
     // fallback: guess the usual patterns on their company domain (once per person), each checked by MillionVerifier
     if (!email && r.email_source !== "guess_tried") {
-      let g; try { g = await guessFind(r, String(lead?.website ?? "")); } catch (e) { await setR({ error: "Verification failed, will retry: " + clip((e as Error).message, 100) }); return "retry"; }
+      // (8 Dec) no website in the CRM: use the domain the lead page research found for their company
+      let site = String(lead?.website ?? "");
+      if (!M.siteDomain(site)) { const { data: dr } = await db.from("crm_lead_drops").select("domain,icp:stage->icp->domain").eq("lead_id", r.lead_id).order("created_at", { ascending: false }).limit(3); site = String((dr ?? []).map((x: any) => x.domain || x.icp).find((x: any) => x && M.siteDomain(String(x))) ?? ""); }
+      let g; try { g = await guessFind(r, site); } catch (e) { await setR({ error: "Verification failed, will retry: " + clip((e as Error).message, 100) }); return "retry"; }
       if (g.email) { email = g.email; src = "guess"; v = g.v!; }
       else if (g.catchAll) { await setR({ stage: "rejected", email: g.catchAll, email_source: "guess", email_found_at: now(), verify_result: "catch_all", verified_at: now(), error: "Verification: catch_all (their domain accepts every address, so none can be confirmed)" }); return "rejected"; }
       else if (aErr) { await setR({ email_source: "guess_tried", error: aErr + (g.tried ? ": none of the usual address patterns verified" : " and their company website isn't in the CRM") + ". Looked up again automatically once Apollo has credits." }); return "retry"; }
