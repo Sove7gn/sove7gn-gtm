@@ -917,7 +917,7 @@ async function findX(name: string, company: string): Promise<string> {
   if (!TWAPI || !name) return "";
   try {
     const r = await fetch("https://api.twitterapi.io/twitter/user/search?query=" + encodeURIComponent(name), { headers: { "X-API-Key": TWAPI } });
-    if (!r.ok) return "";
+    if (!r.ok) throw new XDown("twitterapi.io answered " + r.status);   // (8 Dec) out of credits must not be saved as "no X account"
     const users = ((await r.json()).users ?? []) as any[];
     const norm = (x: unknown) => String(x ?? "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
     const n = norm(name), co = norm(String(company).replace(/\b(inc|labs?|ai|hq|co)\b/gi, "")), first = norm(name.split(/\s+/)[0]);
@@ -925,7 +925,16 @@ async function findX(name: string, company: string): Promise<string> {
       return { u, s: (nm === n ? 2 : nm.includes(first) ? 1 : 0) + (co.length >= 3 && bio.includes(co) ? 3 : 0) }; }).filter((x) => x.s >= 3 || (x.s === 2 && users.length <= 3));
     scored.sort((a, b) => b.s - a.s);
     return scored[0] ? String(scored[0].u.userName ?? scored[0].u.username ?? scored[0].u.screen_name ?? "") : "";
-  } catch (_) { return ""; }
+  } catch (e) { if (e instanceof XDown) throw e; return ""; }
+}
+class XDown extends Error {}
+/** (8 Dec) Days since their newest post on X, or null if they never posted. Throws XDown if X can't be read right now. */
+async function xLastPostDays(handle: string): Promise<number | null> {
+  const r = await fetch("https://api.twitterapi.io/twitter/user/last_tweets?userName=" + encodeURIComponent(handle), { headers: { "X-API-Key": TWAPI } });
+  if (!r.ok) throw new XDown("twitterapi.io answered " + r.status);
+  const j: any = await r.json().catch(() => ({})), tw: any[] = j?.data?.tweets ?? j?.tweets ?? [];
+  const t = tw.map((x) => Date.parse(String(x.createdAt ?? x.created_at ?? ""))).filter((x) => !isNaN(x));
+  return t.length ? Math.floor((Date.now() - Math.max(...t)) / 864e5) : null;
 }
 const WHY: Record<string, string> = { funding: "Just raised: founders spend on GTM right after a round, and they're hiring for it now.",
   hiring: "Hiring for growth or GTM: they need pipeline now, and we can run it faster than a new hire can ramp.",
@@ -1252,18 +1261,24 @@ async function xv2_preview(b: any) {
 async function x_from_li(b: any) {
   const leads = await pool(await settings());
   const live = leads.filter((l) => /^li-(person|src):/.test(String(l.origin_key ?? "")) && !/^(won|lost|cold lead)$/i.test(String(l.stage ?? "")) && !notFit(l) &&
-    l.fields?.li?.stop !== "skipped" && l.fields?.li?.track !== "ai" && !["new", "trashed"].includes(String(l.fields?.li?.signal_status ?? "")) && (l.fields?.li_icp?.at || l.fields?.li?.src === "list") && !l.fields?.x_li?.done);
-  let looked = 0, added = 0, none = 0; const people: string[] = [];
+    l.fields?.li?.stop !== "skipped" && l.fields?.li?.track !== "ai" && !["new", "trashed"].includes(String(l.fields?.li?.signal_status ?? "")) && (l.fields?.li_icp?.at || l.fields?.li?.src === "list") && !l.fields?.x_li?.done && !l.fields?.x_li?.inactive);
+  let looked = 0, added = 0, none = 0, inactive = 0; const people: string[] = [];
   for (const l of live) {
     if (looked >= +(b.max ?? 12) && !l.x_handle) continue;
     let h = String(l.x_handle ?? "").replace(/^@/, "");
     if (!h) {
       if (l.fields?.x_li?.looked) continue;
       looked++;
-      h = await findX(l.name, l.company ?? "").catch(() => "");
+      try { h = await findX(l.name, l.company ?? ""); } catch (_) { looked--; break; }   // X can't be read (credits): try again later, save nothing
       l.fields = { ...(l.fields ?? {}), x_li: { looked: now(), found: h || "" } };
       await db.from("crm_leads").update({ fields: l.fields, ...(h ? { x_handle: "@" + h } : {}) }).eq("id", l.id);
       if (!h) { none++; continue; }
+    }
+    if (!l.fields?.x_li?.active_at) {
+      let days: number | null; try { days = await xLastPostDays(h); } catch (_) { break; }
+      l.fields = { ...(l.fields ?? {}), x_li: { ...(l.fields?.x_li ?? {}), last_post_days: days, ...(days != null && days <= 45 ? { active_at: now() } : { inactive: now() }) } };
+      await db.from("crm_leads").update({ fields: l.fields }).eq("id", l.id);
+      if (days == null || days > 45) { inactive++; continue; }   // only people who post on X get the X DMs
     }
     const first = firstName(l.name), co = l.company && !/^unknown$/i.test(l.company) ? l.company : "your company", li = l.fields?.li ?? {};
     const onLi = li.acc || li.dm || li.req;
@@ -1273,8 +1288,8 @@ async function x_from_li(b: any) {
     if (/added|already/.test(w)) { await db.from("crm_leads").update({ fields: { ...(l.fields ?? {}), x_li: { ...(l.fields?.x_li ?? {}), done: now(), handle: h } } }).eq("id", l.id); }
     if (/added/.test(w)) { added++; people.push(l.name + " (@" + h + ")"); }
   }
-  await saveStatus({ last_x_from_li: now(), last_x_from_li_result: { looked, added, none, people: people.slice(0, 12) } });
-  return { looked, added, none, people };
+  await saveStatus({ last_x_from_li: now(), last_x_from_li_result: { looked, added, none, inactive, people: people.slice(0, 12) } });
+  return { looked, added, none, inactive, people };
 }
 
 // 3. Website visitors (RB2B or any tool that posts JSON): li-bot?visitor=<VISITOR_KEY>. Each identified visitor becomes a hot lead
