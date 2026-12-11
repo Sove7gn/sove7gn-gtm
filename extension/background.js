@@ -645,6 +645,13 @@ async function xFindId(handle) {
     const v = await pageRun(id, () => {
       const b = document.querySelector('[data-testid$="-follow"], [data-testid$="-unfollow"], [data-testid$="-block"], [data-testid$="-unblock"]');
       const m = b && b.getAttribute("data-testid").match(/^(\d+)-/); if (m) return { id: m[1] };
+      // (11 Dec) X's redesign dropped the data-testid on the Follow button: read the id from the page instead
+      // (the DM button's recipient_id, or the profile's banner image path when it's the only one on the page)
+      const html = document.documentElement.innerHTML;
+      const r = html.match(/recipient_id=(\d{3,})/);   // not "rest_id": the page also carries our own account's id
+      if (r) return { id: r[1] };
+      const bn = [...new Set([...html.matchAll(/profile_banners\/(\d{3,})\//g)].map((x) => x[1]))];
+      if (bn.length === 1) return { id: bn[0] };
       if (/this account doesn.t exist|account suspended|hmm\.\.\.this page doesn.t exist/i.test(document.body.innerText)) return { gone: true };
       return null; }).catch(() => null);
     if (v) return v; await sleep(700);
