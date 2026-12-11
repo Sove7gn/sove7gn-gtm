@@ -532,7 +532,7 @@ const hbars=(rows,c)=>{const max=Math.max(1,...rows.map(r=>r.v));return '<div cl
 const ring=(p,c,label)=>{const r=16,C=2*Math.PI*r,o=C*(1-Math.min(1,p));return '<svg class="ring" viewBox="0 0 40 40"><circle cx="20" cy="20" r="'+r+'" fill="none" stroke="var(--line)" stroke-width="5"/><circle cx="20" cy="20" r="'+r+'" fill="none" stroke="'+c+'" stroke-width="5" stroke-linecap="round" stroke-dasharray="'+C.toFixed(1)+'" stroke-dashoffset="'+o.toFixed(1)+'" transform="rotate(-90 20 20)"/><text x="20" y="23" text-anchor="middle" font-size="9" font-weight="600" fill="var(--fg)">'+esc(label)+'</text></svg>';};
 
 /* colours for post tags */
-const SLOT_C={'Viral remix':'#7C3AED','Save post':'#0D9488','Experiment':'#0EA5E9','Reach post':'#2563EB','Account tag':'#DB2777','Founder':'#2563EB','Data & product':'#0D9488','AI tool':'#7C3AED','News':'#D97706','Article':'#475569','Shoutout':'#E11D48','Other':'#6B7280'};
+const SLOT_C={'Connect':'#16A34A','Viral remix':'#7C3AED','Save post':'#0D9488','Experiment':'#0EA5E9','Reach post':'#2563EB','Account tag':'#DB2777','Founder':'#2563EB','Data & product':'#0D9488','AI tool':'#7C3AED','News':'#D97706','Article':'#475569','Shoutout':'#E11D48','Other':'#6B7280'};
 const FUN={Reach:['TOFU','Get seen','#059669'],Trust:['MOFU','Build trust','#7C3AED'],Convert:['BOFU','Book calls','#EA580C']};
 const tagp=(t,c)=>t?'<span class="tg" style="color:'+c+';background:'+c+'14;border-color:'+c+'33">'+esc(t)+'</span>':'';
 const stp=st=>{const m={Posted:['#059669','Posted'],Scheduled:['#2563EB','Scheduled'],'Ready to post':['#D97706','Ready'],Draft:['#6B7280','Draft']}[st]||['#6B7280',st||'Draft'];return tagp(m[1],m[0]);};
