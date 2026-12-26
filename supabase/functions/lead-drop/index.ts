@@ -321,14 +321,15 @@ async function enqueue(limit: number) {
   const hasLead = new Set((have ?? []).map((h) => h.lead_id).filter(Boolean)), hasHandle = new Set((have ?? []).map((h) => String(h.handle ?? "").toLowerCase()).filter(Boolean));
   const hasCo = new Set((have ?? []).map((h) => coKey(h.company)).filter(Boolean));
   const want: any[] = [];
+  const fromJob = (l: any) => l.fields?.li?.track === "job" && l.fields?.li?.lane === "d2c";   // (26 Dec) consumer brands from Signals don't buy B2B lead lists
   const add = (w: any) => { const k = coKey(w.company); if (!k || hasCo.has(k)) return; hasCo.add(k); want.push(w); };
   const leadInfo = async (ids: string[]) => ids.length ? ((await db.from("crm_leads").select("id,name,role,company,x_handle,fields,archived,stage").in("id", ids)).data ?? []) : [];
   const fromLead = (l: any, p: number) => ({ lead_id: l.id, handle: l.x_handle ?? null, name: l.name, role: l.role, company: l.company, hint: l.fields?.li_icp?.one_liner ?? "", priority: p });
   const { data: t1 } = await db.from("crm_li_tasks").select("lead_id").eq("kind", "dm").in("status", ["ready", "review"]).limit(200);
-  for (const l of await leadInfo([...new Set((t1 ?? []).map((t) => t.lead_id).filter((x) => x && !hasLead.has(x)))]) as any[]) if (!l.archived) add(fromLead(l, 1));
+  for (const l of await leadInfo([...new Set((t1 ?? []).map((t) => t.lead_id).filter((x) => x && !hasLead.has(x)))]) as any[]) if (!l.archived && !fromJob(l)) add(fromLead(l, 1));
   const live = (l: any) => !l.archived && !/won|lost|cold/i.test(l.stage ?? "");
   const { data: t3 } = await db.from("crm_li_tasks").select("lead_id").eq("kind", "invite").eq("status", "sent").order("sent_at", { ascending: false }).limit(400);
-  for (const l of await leadInfo([...new Set((t3 ?? []).map((t) => t.lead_id).filter((x) => x && !hasLead.has(x)))]) as any[]) if (live(l) && !l.fields?.li?.dm) add(fromLead(l, 1));
+  for (const l of await leadInfo([...new Set((t3 ?? []).map((t) => t.lead_id).filter((x) => x && !hasLead.has(x)))]) as any[]) if (live(l) && !l.fields?.li?.dm && !fromJob(l)) add(fromLead(l, 1));
   const { data: t2 } = await db.from("crm_x_tasks").select("handle,name,company").eq("kind", "dm").in("status", ["ready", "review"]).order("created_at").limit(300);
   for (const t of t2 ?? []) {
     const h = String(t.handle ?? "").replace(/^@/, "").toLowerCase(); if (!h || hasHandle.has(h)) continue;

@@ -197,3 +197,13 @@ Deno.test("pickDomain finds the company's own site, not directories", () => {
   assertEquals(M.siteDomain("https://linkedin.com/company/a"), "");
   assertEquals(M.pickDomain("Almanac", ["https://x.com/almanac", "https://usealmanac.com/"]), "usealmanac.com");
 });
+
+Deno.test("job signal emails follow the same copy rules and talk about the opening", () => {
+  for (const track of ["job_d2c", "job_gtm"]) {
+    const d = M.buildDrafts({ name: "Aisha Khan", company: "Foo Foods Pvt Ltd", channel: "linkedin", track, job_role: "Influencer Marketing Manager" }) as any;
+    if (!/hiring an Influencer Marketing Manager/.test(d.e1) || !/hiring an Influencer/.test(d.subject)) throw new Error(d.subject + " / " + d.e1);
+    for (let i = 1; i <= 7; i++) { const p = M.lintEmail(i, d["e" + i]); if (p.length) throw new Error(track + " email " + i + ": " + p.join("; ")); }
+  }
+  const plain = M.buildDrafts({ name: "Aisha Khan", company: "Foo", channel: "linkedin" }) as any;
+  if (/hiring/.test(plain.e1)) throw new Error("the general sequence must not change");
+});

@@ -80,6 +80,25 @@ export const DEFAULT_TEMPLATES: Templates = {
   e6: "Hi {first},\n\nIs growing sales calls not a priority right now, or is it just bad timing? If it is timing, I will check back in January. If someone else owns this at {company}, who should I talk to?",
   e7: "Hi {first},\n\nI'll close this out so I don't clog your inbox. If more sales calls from founder content becomes a priority, reply \"growth\" and I'll pick it back up. Good luck with {company}.",
 };
+// (26 Dec) People from the Signals page: their company is hiring for this, so the emails are about that job. {role} / {a_role} is the opening.
+// Proof is only what Reyansh cleared for consumer brands (Sony Music, Kaushalya).
+export const JOB_TEMPLATES: Record<string, Partial<Templates>> = {
+  job_d2c: {
+    subject: "{company} hiring {a_role}",
+    e1: "Hi {first},\n\nI saw {company} is hiring {a_role}. I work with Reyansh Juneja at SOVE7GN, and we do that job as a team: we post short videos at volume so a brand gets seen everywhere, especially around a launch. Sony Music got 23 million views in 30 days with us.\n\nWorth a quick chat before you fill the role?",
+    e2: "Hi {first},\n\nOne more example, a consumer brand this time: Kaushalya, a jewellery label, grew to 500K+ Instagram followers in 3 months with us.\n\nIs the goal for this role more people seeing {company}, or more sales from the content you already have?",
+    e2_nodrop: "Hi {first},\n\nOne more example, a consumer brand this time: Kaushalya, a jewellery label, grew to 500K+ Instagram followers in 3 months with us.\n\nIs the goal for this role more people seeing {company}, or more sales from the content you already have?",
+    e3: "Hi {first},\n\nCurious: is there a launch or campaign coming up that this role is meant to support?",
+    e4: "Hi {first},\n\nTwo things you can try this week, no cost:\n\n1. Take your best video and cut five new openings for it. The first two seconds decide most of the views.\n\n2. Post the same clip on Reels, Shorts and Facebook on the same day. Each one finds a different audience.",
+    e5: "Hi {first},\n\nIf we worked together, week one for {company} would be: pick the three angles people already respond to, cut them into short videos, and post every day while we watch which ones take off.\n\nWant me to send the plan for {company}? Just reply \"plan\".",
+    e6: "Hi {first},\n\nDid you fill the {role} role, or is it still open? If someone else owns this at {company}, who should I talk to?",
+    e7: "Hi {first},\n\nI'll close this out so I don't clog your inbox. If {company} has a launch coming up and you want people talking about it, reply \"launch\" and I'll pick it back up. Good luck with the hire.",
+  },
+  job_gtm: {
+    subject: "{company} hiring {a_role}",
+    e1: "Hi {first},\n\nI saw {company} is hiring {a_role}. I work with Reyansh Juneja at SOVE7GN, and we do that job as a team: we scale founders' social media and turn it into sales calls. One founder we work with got more than 30 enterprise sales calls in 2 weeks.\n\nWorth a quick chat before you fill the role?",
+  },
+};
 const lowerFirst = (s: string) => /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s;
 /** "Workmagic.io" reads as a link to a spam filter: drop the domain ending in the copy. */
 // (28 Nov) also drops legal suffixes and stray punctuation first: "SecureX.AI, Inc," -> "SecureX" (it read as a link and held Harry Singh back)
@@ -113,12 +132,14 @@ export function dropItems(leads: any[], max = 2): string[] {
   }
   return out;
 }
-export type Lead = { name: string; company: string; funding?: string; one_liner?: string; channel: string };
+export type Lead = { name: string; company: string; funding?: string; one_liner?: string; channel: string; track?: string; job_role?: string };
 export type Drop = { n: number; items: string[] } | null;
 export function buildDrafts(l: Lead, t: Templates = DEFAULT_TEMPLATES, now = new Date(), drop: Drop = null) {
+  if (l.track && JOB_TEMPLATES[l.track]) t = { ...t, ...JOB_TEMPLATES[l.track] };
+  const role = String(l.job_role ?? "").replace(/[^\p{L}\p{N}&+' -]/gu, " ").trim() || "growth person", aRole = (/^(?:[aeio]|u(?!ser|gc|ni))/i.test(role) ? "an " : "a ") + role;
   const co = cleanCompany(l.company), first = firstNameOf(l.name), usesFact = /\{fact\}/.test(t.e1), fact = usesFact ? factFor({ ...l, company: co }, now) : null;
   const ch = l.channel === "x" ? "X" : "LinkedIn", hasDrop = !!drop && drop.items.length >= 2 && drop.n >= 2;
-  const fill = (s: string) => s.replace(/\{first\}/g, first || "there").replace(/\{company\}/g, co).replace(/\{fact\}/g, fact ?? "").replace(/\{n\}/g, String(drop?.n ?? "")).replace(/\{list\}/g, drop?.items.join("\n") ?? "")
+  const fill = (s: string) => s.replace(/\{first\}/g, first || "there").replace(/\{company\}/g, co).replace(/\{a_role\}/g, aRole).replace(/\{role\}/g, role).replace(/\{fact\}/g, fact ?? "").replace(/\{n\}/g, String(drop?.n ?? "")).replace(/\{list\}/g, drop?.items.join("\n") ?? "")
     .replace(/\{channel_line\}/g, "Reyansh reached out on " + ch + "; figured email might be easier.");
   const subject = fill(t.subject).replace(/[^\x20-\x7e]/g, "").trim() || "Quick question";
   const full = (b: string) => b + "\n\n" + OPT_OUT + "\n\n" + SIGNATURE;

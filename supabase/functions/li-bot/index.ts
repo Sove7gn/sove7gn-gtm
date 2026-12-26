@@ -142,6 +142,19 @@ const BOT_SEQ = {
   ],
   note: "{hook} Would love to connect :)",
 };
+// (26 Dec) People from the Signals page (their company is hiring for reach: li.track = "job", li.lane = "d2c") get their own 5
+// messages on the same days: we do that job as a team. The bot sequence above sells B2B lead gen, wrong for a consumer brand.
+// Proof is only what Reyansh cleared (Sony Music, Kaushalya). B2B jobs (lane "gtm") get the normal bot sequence.
+const JOB_SEQ = [
+  "Thanks for connecting, {first}! I reached out because {company} is hiring {a_role}.\n\nQuick question: is the goal more people seeing the brand, or more sales from the content you already have?",
+  "Asking because that's the job we do, as a team. We post short videos at volume so a brand shows up everywhere, especially around a launch.\n\nSony Music got 23M views in 30 days this way.",
+  "One more example, a consumer brand this time: Kaushalya, a jewellery label, grew to 500K+ Instagram followers in 3 months with us.\n\nWant me to show you how it would look for {company}?",
+  "It doesn't have to be us or the hire. Your new {role} can own the brand while we handle the volume and the views.\n\nHappy to send what the first 30 days would look like for {company}. Want it?",
+  "Last one from me, {first}. If {company} has a launch coming up and you want people talking about it, reply \"launch\" and I'll pick it up.\n\nGood luck with the hire!",
+];
+const isJobD2c = (l: Lead) => l.fields?.li?.track === "job" && l.fields?.li?.lane === "d2c";
+const jobFill = (n: number, l: Lead) => { const role = String(l.fields?.li?.job_role || "growth person"), f = String(l.name ?? "").trim().split(/\s+/)[0] || "there";
+  return JOB_SEQ[n].replace(/\{first\}/g, f).replace(/\{company\}/g, String(l.company ?? "").trim() || "the brand").replace(/\{a_role\}/g, (/^(?:[aeio]|u(?!ser|gc|ni))/i.test(role) ? "an " : "a ") + role).replace(/\{role\}/g, role); };
 // Follow-up 3 hands them their lead list (a lead-drop page, ordered when follow-up 2 goes out). Not ready in time, or too thin: skipped.
 const botListFill = (t: string, d: Drop, company: unknown) => { const co = String(company ?? "").trim(); return dropFill(t, d).replace(/\{company\}/g, co && !/^unknown$/i.test(co) ? co : "you"); };
 const botFill = (t: string, name: unknown) => { const f = String(name ?? "").trim().split(/\s+/)[0] || ""; return t.replace(/heyy \{first\}!/g, f && f.length > 1 ? "heyy " + f + "!" : "heyy!").replace(/\{first\}/g, f); };
@@ -1301,7 +1314,7 @@ async function xv2_preview(b: any) {
 async function x_from_li(b: any) {
   const leads = await pool(await settings());
   const live = leads.filter((l) => /^li-(person|src):/.test(String(l.origin_key ?? "")) && !/^(won|lost|cold lead)$/i.test(String(l.stage ?? "")) && !notFit(l) &&
-    l.fields?.li?.stop !== "skipped" && l.fields?.li?.track !== "ai" && !["new", "trashed"].includes(String(l.fields?.li?.signal_status ?? "")) && (l.fields?.li_icp?.at || l.fields?.li?.src === "list") && !l.fields?.x_li?.done && !l.fields?.x_li?.inactive);
+    l.fields?.li?.stop !== "skipped" && !["ai", "job"].includes(String(l.fields?.li?.track ?? "")) && !["new", "trashed"].includes(String(l.fields?.li?.signal_status ?? "")) && (l.fields?.li_icp?.at || l.fields?.li?.src === "list") && !l.fields?.x_li?.done && !l.fields?.x_li?.inactive);
   let looked = 0, added = 0, none = 0, inactive = 0; const people: string[] = [];
   for (const l of live) {
     if (looked >= +(b.max ?? 12) && !l.x_handle) continue;
@@ -1502,6 +1515,7 @@ async function pool(set?: Bot): Promise<Lead[]> {
 const isEngager = (l: Lead) => String(l.origin_key ?? "").startsWith("li-person:");
 // Who we never message, from what we know (same rule as the CRM's Pipeline): unknown never rules anyone out.
 function notFit(l: Lead): string {
+  if (l.fields?.li?.track === "job") return "";    // (26 Dec) picked by hand on the Signals page: consumer brands and India are the point there
   if (l.fields?.li?.src === "list") return "";   // (14 Nov) people from a founder list Reyansh built are his ICP call, never second-guessed
   const role = String(l.role ?? "").trim(), I = l.fields?.gtm?.intel ?? {}, v = (k: string) => I[k]?.v;
   if (role && !/^unknown$/i.test(role) && !/founder|\bceo\b|chief|\bcto\b|\bcoo\b|\bcmo\b|\bcpo\b|\bcfo\b|\bcro\b|president|owner|managing director|head of (growth|marketing|sales|gtm|revenue|business)|\bvp\b|vice president/i.test(role)) return "Not a decision maker";
@@ -1743,6 +1757,7 @@ async function plan(_b: any) {
       continue;
     }
     if (!li.req && !li.acc && !li.dm) {                                    // (12 Nov) anyone already messaged goes on to follow-ups
+      if (li.no_invite) continue;                                           // (26 Dec) from Signals, email only
       if (!isOurs(l) || notFit(l) || twin(l, "req")) continue;              // only our own sources who fit get a request
       const t = had("invite");
       if (t?.status === "skipped") { await saveLi(l, { ...li, stop: "skipped" }); continue; }
@@ -1764,7 +1779,7 @@ async function plan(_b: any) {
         const t = had("dm", 0);
         if (t?.status === "skipped") { await saveLi(l, { ...li, stop: "skipped" }); continue; }
         if (t && t.status !== "failed") continue;
-        newRows.push({ lead_id: l.id, kind: "dm", step: 0, subject: "v3", text: botFill(BOT_SEQ.li[0], l.name), status: "ready" });
+        newRows.push({ lead_id: l.id, kind: "dm", step: 0, subject: "v3", text: isJobD2c(l) ? jobFill(0, l) : botFill(BOT_SEQ.li[0], l.name), status: "ready" });
         continue;
       }
       const n = (li.fu ?? 0) + 1, base = Date.parse(li.dm) || 0, last = Date.parse(li.last || li.dm) || 0;
@@ -1776,6 +1791,7 @@ async function plan(_b: any) {
       const step = 200 + n, t = had("followup", step);
       if (t?.status === "skipped") { await saveLi(l, { ...li, fu: n, last: now() }); continue; }
       if (t) continue;
+      if (isJobD2c(l)) { newRows.push({ lead_id: l.id, kind: "followup", step, subject: "v3-" + n, text: jobFill(n, l), status: "ready" }); continue; }
       if (n === 2) await dropOfLead(l, 1).catch(() => null);                         // order their lead list for follow-up 3
       if (n === 3) {
         const dr = await dropOfLead(l, 1).catch(() => null), ds = dropState(dr);
@@ -2277,7 +2293,7 @@ async function enrich(b: any) {
   const rv = await allRows("crm_li_tasks", "lead_id", (q) => q.in("status", ["review", "ready"]));
   const waiting = new Set((rv ?? []).map((t: any) => t.lead_id));
   const rank = (l: any) => (waiting.has(l.id) || l.fields?.li?.acc ? 0 : 2) + (l.fields?.li?.req ? 1 : 0);
-  const todo = (data ?? []).filter(due).sort((a: any, c: any) => rank(a) - rank(c)).slice(0, limit);
+  const todo = (data ?? []).filter((l: any) => l.fields?.li?.track !== "job").filter(due).sort((a: any, c: any) => rank(a) - rank(c)).slice(0, limit);
   let done = 0, cost = 0;
   for (let i = 0; i < todo.length; i += 4) {
     const out = await Promise.all(todo.slice(i, i + 4).map(async (l: any) => {

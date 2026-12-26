@@ -413,7 +413,7 @@ root.GTM={CONTENT_ST,contentOf,commentsOn,normPost,isLiPost,STAGE_MOVERS,ICP_DEF
 })(typeof window!=='undefined'?window:globalThis);
 
 </script>
-<script src="./data.js?v=021a6cf25e"></script>
+<script src="./data.js?v=7c4943d2aa"></script>
 <script>
 /* The CRM page logic: the Claude Design component (design/CRM.dc.html), with its sample data replaced by
    the sheet data from data.js (window.AK) and its actions wired to the real saves. Returns the Component class. */
@@ -2090,7 +2090,7 @@ class Component extends DCLogic {
       if(+li.fit>0){n=Math.max(1,Math.min(10,Math.round(+li.fit)));bonus.push('Fit '+n+'/10 from the list ('+(li.list||'our list')+')');}
       this._lpS.set(l.id,{n,sc,bonus:bonus.map(x=>Array.isArray(x)?x[0]:x)});}
     return this._lpS.get(l.id);}
-  liNotFit(l){if((((l.fields||{}).li)||{}).src==='list')return '';/* (3 Dec) lists Reyansh built are his ICP call, same as li-bot */const role=String(l.role||'').trim();const I=((l.fields||{}).gtm||{}).intel||{};const v=k=>I[k]&&I[k].v;
+  liNotFit(l){if((((l.fields||{}).li)||{}).track==='job')return '';/* (26 Dec) picked by hand on Signals, same as li-bot */if((((l.fields||{}).li)||{}).src==='list')return '';/* (3 Dec) lists Reyansh built are his ICP call, same as li-bot */const role=String(l.role||'').trim();const I=((l.fields||{}).gtm||{}).intel||{};const v=k=>I[k]&&I[k].v;
     if(role&&!/^unknown$/i.test(role)&&!/founder|\bceo\b|chief|\bcto\b|\bcoo\b|\bcmo\b|\bcpo\b|\bcfo\b|\bcro\b|president|owner|managing director|head of (growth|marketing|sales|gtm|revenue|business)|\bvp\b|vice president/i.test(role))return 'Not a decision maker ('+clip(role,40)+')';
     if(v('model')==='B2C')return 'Sells to consumers (B2C)';if(v('model')==='Services / agency')return 'Agency or services business';
     if(+v('employees')>100)return 'Too big ('+v('employees')+' people)';if(v('round')==='Series D+')return 'Later than Series C';

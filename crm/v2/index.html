@@ -991,7 +991,7 @@ root.GTM={CONTENT_ST,contentOf,commentsOn,normPost,isLiPost,STAGE_MOVERS,ICP_DEF
 })(typeof window!=='undefined'?window:globalThis);
 
 </script>
-<script src="../data.js?v=021a6cf25e"></script>
+<script src="../data.js?v=7c4943d2aa"></script>
 <script>
 /* The CRM page logic: the Claude Design component (design/CRM.dc.html), with its sample data replaced by
    the sheet data from data.js (window.AK) and its actions wired to the real saves. Returns the Component class. */
@@ -2668,7 +2668,7 @@ class Component extends DCLogic {
       if(+li.fit>0){n=Math.max(1,Math.min(10,Math.round(+li.fit)));bonus.push('Fit '+n+'/10 from the list ('+(li.list||'our list')+')');}
       this._lpS.set(l.id,{n,sc,bonus:bonus.map(x=>Array.isArray(x)?x[0]:x)});}
     return this._lpS.get(l.id);}
-  liNotFit(l){if((((l.fields||{}).li)||{}).src==='list')return '';/* (3 Dec) lists Reyansh built are his ICP call, same as li-bot */const role=String(l.role||'').trim();const I=((l.fields||{}).gtm||{}).intel||{};const v=k=>I[k]&&I[k].v;
+  liNotFit(l){if((((l.fields||{}).li)||{}).track==='job')return '';/* (26 Dec) picked by hand on Signals, same as li-bot */if((((l.fields||{}).li)||{}).src==='list')return '';/* (3 Dec) lists Reyansh built are his ICP call, same as li-bot */const role=String(l.role||'').trim();const I=((l.fields||{}).gtm||{}).intel||{};const v=k=>I[k]&&I[k].v;
     if(role&&!/^unknown$/i.test(role)&&!/founder|\bceo\b|chief|\bcto\b|\bcoo\b|\bcmo\b|\bcpo\b|\bcfo\b|\bcro\b|president|owner|managing director|head of (growth|marketing|sales|gtm|revenue|business)|\bvp\b|vice president/i.test(role))return 'Not a decision maker ('+clip(role,40)+')';
     if(v('model')==='B2C')return 'Sells to consumers (B2C)';if(v('model')==='Services / agency')return 'Agency or services business';
     if(+v('employees')>100)return 'Too big ('+v('employees')+' people)';if(v('round')==='Series D+')return 'Later than Series C';
@@ -3836,8 +3836,8 @@ L.load=()=>{L.state.loading=false;L.state.entered=true;schedule();};
 
 const NAV=[
   {g:'',items:[['today','Home','⌂'],['needs','Needs you','✓'],['calendar','Calendar','▦'],['results','Post metrics','↗']]},
-  {g:'Internal CRM',items:[['outbound','Outbound','→'],['midbound','Midbound','♥'],['inbound','Inbound','←'],['pipeline','Pipelines','≡'],['clients','Clients','$'],['replies','Reply to their posts','↩'],['calls','Calls','☏'],['competitors','Competitors','⚔'],['bots','Bots and messages','⚙']]}];
-const NAV_C={clients:'#059669',today:'#4F46E5',needs:'#E11D48',calendar:'#D97706',results:'#0D9488',outbound:'#2563EB',midbound:'#7C3AED',inbound:'#059669',pipeline:'#4F46E5',replies:'#DB2777',calls:'#10B981',ideas:'#F59E0B',competitors:'#DC2626',bots:'#475569',messages:'#0EA5E9',settings:'#6B7280'};
+  {g:'Internal CRM',items:[['signals','Signals','⚡'],['outbound','Outbound','→'],['midbound','Midbound','♥'],['inbound','Inbound','←'],['pipeline','Pipelines','≡'],['clients','Clients','$'],['replies','Reply to their posts','↩'],['calls','Calls','☏'],['competitors','Competitors','⚔'],['bots','Bots and messages','⚙']]}];
+const NAV_C={signals:'#0A66C2',clients:'#059669',today:'#4F46E5',needs:'#E11D48',calendar:'#D97706',results:'#0D9488',outbound:'#2563EB',midbound:'#7C3AED',inbound:'#059669',pipeline:'#4F46E5',replies:'#DB2777',calls:'#10B981',ideas:'#F59E0B',competitors:'#DC2626',bots:'#475569',messages:'#0EA5E9',settings:'#6B7280'};
 const PAGE=Object.fromEntries([...NAV,{g:'',items:[['settings','Settings','⚒'],['messages','Messages','✉'],['trash','Trash','🗑'],['ideas','Post ideas','✦']]}].flatMap(g=>g.items.map(([id,label,ic,phase])=>[id,{id,label,ic,phase:phase||1,grp:g.g}])));
 if(!PAGE[V.page])V.page='today';
 const INFO={results:'How our posts do on LinkedIn and X.',ideas:'Drafts, posts to copy next and comment-a-word DMs.',today:'Your numbers against today’s goals, the calls coming up and whether the bots are running, on LinkedIn, X and Instagram together.',
@@ -3989,9 +3989,9 @@ function railHtml(g){
 function pageHtml(g){
   if(g){if(g.wait)return '<div class="empty" style="padding:80px 0">'+esc(g.title||'Loading…')+'</div>';
     return '<div class="card" style="margin-top:40px"><div class="sec-b"><h2 style="margin:0 0 6px;font-size:16px">'+esc(g.title)+'</h2><p class="note">'+esc(g.body||'')+'</p>'+(g.action==='retry'?btn('Try again',()=>location.reload(),'pri'):'')+'</div></div>';}
-  const f={today:pgToday,needs:pgNeeds,outbound:pgOutbound,midbound:pgMidbound,inbound:pgInbound,replies:pgReplies,pipeline:pgPipeline,calls:pgCalls,clients:pgClients,competitors:pgCompetitors,calendar:pgCalendar,results:pgResults,ideas:pgIdeas,bots:pgBots,messages:()=>{V.page='bots';return pgBots();},settings:pgSettings,trash:pgTrash}[V.page];
+  const f={today:pgToday,needs:pgNeeds,outbound:pgOutbound,midbound:pgMidbound,inbound:pgInbound,replies:pgReplies,pipeline:pgPipeline,calls:pgCalls,clients:pgClients,competitors:pgCompetitors,signals:pgSignals,calendar:pgCalendar,results:pgResults,ideas:pgIdeas,bots:pgBots,messages:()=>{V.page='bots';return pgBots();},settings:pgSettings,trash:pgTrash}[V.page];
   const ld=AK.leadsState();
-  if(f&&!ld.loaded&&!['calendar','results','ideas','competitors','bots','settings','messages','replies'].includes(V.page))return '<div class="empty" style="padding:80px 0">Loading leads…</div>';
+  if(f&&!ld.loaded&&!['calendar','results','ideas','competitors','signals','bots','settings','messages','replies'].includes(V.page))return '<div class="empty" style="padding:80px 0">Loading leads…</div>';
   if(f)return safe(f,'<div class="errline">This page couldn’t be drawn. Open the current CRM while it’s fixed.</div>');
   return pgSoon(V.page);
 }
@@ -5355,6 +5355,57 @@ function compAdsHtml(R){
   return h;
 }
 
+/* ---------- Signals (26 Dec): companies showing they need us. LinkedIn jobs first; raises, launches and other hiring second ---------- */
+const jobNew=j=>j.status==='new',jobFresh=j=>ms(j.posted_at)>Date.now()-8*D;
+function pgSignals(){
+  setTimeout(()=>AK.jobLoad(),0);
+  const cur=V.f.sig==='other'?'other':'jobs';V.f.sig=cur;const J=AK.JB.rows||[];
+  const other=withState({sgView:'new',sgKind:'all'},()=>safe(()=>L.leadSignalsVals(),{cards:[]})).cards||[];
+  return head('Signals','Companies that need what we sell right now. You choose who we write to.')
+    +tabsBar('sig',[['jobs','LinkedIn jobs',J.filter(j=>jobNew(j)&&jobFresh(j)).length],['other','Raised, launched, hiring',other.length]])+'<div style="margin-top:14px">'+(cur==='jobs'?sigJobsHtml(J):sigOtherHtml(other))+'</div>';
+}
+function jobDo(j,to){const b=V.jbBusy=V.jbBusy||{};b[j.job_id]=to;schedule();
+  AK.jobCall(to==='swap'?'swap':'send',{id:j.job_id,to}).then(r=>{delete b[j.job_id];const ok=!!(r&&r.ok);L.toast(j.company+': '+((r&&(r.msg||r.error))||'didn’t work, try again'),null,!ok);
+    if(ok){if(to==='trash')j.status='trash';if(to==='back')j.status='new';if(to==='li'||to==='email'){j.status='sent';j[to==='li'?'sent_li':'sent_email']=j[to==='li'?'sent_li':'sent_email']||new Date().toISOString();}
+      if(to==='swap'){const c=j.contact;j.contact=j.other;j.other=c;AK.jobLoad(true);}}schedule();});}
+function sigJobsHtml(J){
+  const JB=AK.JB,st=JB.st||{};if(!JB.loaded)return '<div class="empty" style="padding:60px 0">Loading jobs…</div>';
+  if(JB.err)return '<div class="errline">Couldn’t load the jobs: '+esc(JB.err)+'</div>';
+  const V1={d2c:j=>jobNew(j)&&jobFresh(j)&&j.lane==='d2c',gtm:j=>jobNew(j)&&jobFresh(j)&&j.lane==='gtm',old:j=>jobNew(j)&&!jobFresh(j),sent:j=>j.status==='sent',trash:j=>j.status==='trash'};
+  const fl=V1[V.f.sigL]?V.f.sigL:'d2c',n=k=>J.filter(V1[k]).length;
+  let h='<div class="bar" style="margin-bottom:6px">'+[['d2c','Consumer brands'],['gtm','B2B startups'],['sent','Sent'],['old','Older than a week'],['trash','Trashed']].map(([k,l])=>'<button type="button" class="chip'+(fl===k?' on':'')+'"'+act(()=>{V.f.sigL=k;V.more.sigJ=false;schedule();})+'>'+esc(l)+' '+n(k)+'</button>').join('')
+    +'<span class="sp"></span><span class="meta">'+(st.at?'Checked '+esc(since(st.at))+' · '+(st.seen||0)+' jobs seen, '+(st.judged||0)+' read, '+(st.kept||0)+' matched':'First check is tomorrow at 9:30')+'</span></div>'
+    +(st.error?'<div class="note" style="margin-bottom:8px;color:#B45309">Last check: '+esc(st.error)+'</div>':'');
+  const R=J.filter(V1[fl]).sort((a,b)=>(b.contact?1:0)-(a.contact?1:0)||(b.score||0)-(a.score||0)||ms(b.posted_at)-ms(a.posted_at));
+  if(!R.length)return h+'<div class="empty">'+(fl==='sent'?'Nobody sent yet.':fl==='trash'?'Nothing trashed.':'Nothing here right now. New jobs come in every morning.')+'</div>';
+  const day=d=>{const x=Math.floor((Date.now()-ms(d))/D);return x<=0?'today':x===1?'yesterday':x+' days ago';};
+  h+=R.slice(0,V.more.sigJ?600:40).map(j=>{const c=j.contact,o=j.other,busy=(V.jbBusy||{})[j.job_id],a=avc(j.company);
+    const tags=[j.budget?tagc('Pays '+j.budget,'#059669'):'',j.launch?tagc('Launch: '+clipS(j.launch,60),'#EA580C'):'',tagc(j.location,'#6B7280'),j.known?tagc(j.known,'#7C3AED'):''].filter(Boolean).join(' ');
+    const btns=!canEdit()?'':busy?'<span class="meta">Working…</span>':fl==='trash'?btn('Put back',()=>jobDo(j,'back'),'sm ghost'):
+      c?(j.sent_li?'<span class="meta">✓ LinkedIn</span>':btn('LinkedIn request',()=>jobDo(j,'li'),'sm pri'))+(j.sent_email?'<span class="meta">✓ Email</span>':btn('Email',()=>jobDo(j,'email'),'sm'))+(j.status==='new'?btn('Trash',()=>jobDo(j,'trash'),'sm ghost'):'')
+      :'<span class="meta">'+(j.contact_at?'Nobody found for sure':'Finding who to write to…')+'</span>'+btn('Trash',()=>jobDo(j,'trash'),'sm ghost');
+    return '<div class="card" style="margin-bottom:10px;padding:14px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start">'
+      +'<div style="width:40px;height:40px;border-radius:10px;display:grid;place-items:center;font-weight:600;flex:none;background:'+a.bg+';color:'+a.fg+'">'+esc(a.ini)+'</div>'
+      +'<div style="flex:1 1 320px;min-width:0"><div>'+(j.company_url?'<a href="'+esc(j.company_url)+'" target="_blank" rel="noopener" style="color:inherit"><b>'+esc(j.company)+'</b></a>':'<b>'+esc(j.company)+'</b>')+' <span class="meta">hiring</span> <a href="https://www.linkedin.com/jobs/view/'+esc(j.job_id)+'" target="_blank" rel="noopener">'+esc(clipS(j.title,80))+' ↗</a> <span class="meta">'+esc(day(j.posted_at))+'</span></div>'
+      +(j.what?'<div class="meta" style="margin-top:2px">'+esc(j.what)+'</div>':'')
+      +'<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">'+tags+'</div>'
+      +'<div style="font-size:13px;margin-top:8px;line-height:1.5"><b>They need:</b> '+esc(j.problem||'')+'<br><b>We’d do:</b> '+esc(j.angle||'')+'</div>'
+      +(c?'<div style="font-size:13px;margin-top:8px"><b>Write to:</b> <a href="'+esc(c.url)+'" target="_blank" rel="noopener">'+esc(c.name)+' ↗</a> <span class="meta">'+esc([c.how,clipS(c.headline,70)].filter(Boolean).join(' · '))+'</span>'
+        +(o&&j.status==='new'&&canEdit()?' <button type="button" class="lnk"'+act(()=>jobDo(j,'swap'))+'>or '+esc(o.name)+' ('+esc(String(o.how||'').toLowerCase())+')</button>':'')+'</div>'
+        +(j.note?'<details style="margin-top:6px"><summary class="meta" style="cursor:pointer">See the LinkedIn note</summary><div class="note" style="margin-top:4px">'+esc(j.note)+'</div></details>':''):'')+'</div>'
+      +'<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">'+btns+'</div></div>';}).join('')
+    +(R.length>40&&!V.more.sigJ?btn('Show all '+R.length,()=>{V.more.sigJ=true;schedule();},'sm ghost'):'');
+  return h;
+}
+function sigOtherHtml(C){
+  if(!C.length)return '<div class="empty">Nothing to review.</div>';
+  return '<p class="note" style="margin:0 0 12px">Founders who just raised, launched or are hiring, from the news, Product Hunt, Hacker News and job boards. Adding one sends a LinkedIn request, and an X message if we have their account.</p>'
+    +C.slice(0,V.more.sigO?600:40).map(k=>'<div class="card" style="margin-bottom:10px;padding:14px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start"><div style="flex:1 1 320px;min-width:0"><div>'+(k.hasLi?'<button type="button" class="lnk"'+act(k.li)+'><b>'+esc(k.name)+' ↗</b></button>':'<b>'+esc(k.name)+'</b>')+' <span class="meta">'+esc(clipS(k.sub,90))+'</span></div>'
+      +'<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">'+tagc(k.kindLabel,'#0A66C2')+(k.hasFacts?tagc(clipS(k.facts,90),'#059669'):'')+'</div><div style="font-size:13px;margin-top:6px">'+esc(clipS(k.headline,160))+'</div>'+(k.hasWhat?'<div class="meta" style="margin-top:2px">'+esc(clipS(k.what,160))+'</div>':'')+'</div>'
+      +'<div style="display:flex;gap:6px;flex-wrap:wrap">'+(canEdit()?btn('Add to outreach',k.add,'sm pri')+btn('Not a fit',k.trash,'sm ghost'):'')+'</div></div>').join('')
+    +(C.length>40&&!V.more.sigO?btn('Show all '+C.length,()=>{V.more.sigO=true;schedule();},'sm ghost'):'');
+}
+
 /* Reply to their posts > Posted: every reply that went live, by day */
 /* ---------- Manual X replies (22 Nov): add the post + draft, claim, post it on X, save the published reply's link ----------
    Automatic replies stay off. Claim runs the bot's checks (shared cap, gap, hours, cooldown, 20-hour freshness, one per person a day).
@@ -5398,7 +5449,7 @@ function postedHtml(){
 
 /* ---------- person panel: one panel for every platform ---------- */
 const LI_SRC={liked:'Liked our post',commented:'Commented on our post',viewed:'Viewed our profile',inbound:'Sent us a request',tagged:'We tagged them in a post',niche:'Commented on a founder post',outbound:'We reached out first',
-  funding:'Just raised (funding news)',site:'Visited our website',magnet:'Asked for a lead magnet',prospect:'Found by our search',connection:'An older connection',list:'From our founder list',launch:'Just launched',hiring:'Hiring for growth'};
+  funding:'Just raised (funding news)',site:'Visited our website',magnet:'Asked for a lead magnet',prospect:'Found by our search',connection:'An older connection',list:'From our founder list',job:'Hiring on LinkedIn (Signals)',launch:'Just launched',hiring:'Hiring for growth'};
 const BOUND={liked:'Midbound',commented:'Midbound',viewed:'Midbound',site:'Midbound',magnet:'Midbound',inbound:'Inbound'};
 const srcOf=l=>{const li=LIo(l);if(li.src)return li.src;const o=String(l.origin_key||'');if(o.startsWith('li-src:'))return o.split(':')[1]||'outbound';if(o.startsWith('li-person:'))return /comment/i.test(l.source_detail||'')?'commented':'liked';return '';};
 function xContactFor(l){const h=String(l.x_handle||((l.fields||{}).li_icp||{}).x||'').replace(/^@/,'').toLowerCase();const C=AK.M.contacts||[];
@@ -5575,7 +5626,7 @@ document.addEventListener('keydown',e=>{
 
 /* ---------- dry run for local testing: http://localhost:8787/v2/?dry nothing is saved or sent ---------- */
 const DRY=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&/[?&]dry\b/.test(location.search);
-if(DRY){for(const k of ['write','lbtSet','xgSet','xgDraft','xgRun','sigAct','leadSave','leadNote','leadNoteDelete','leadArchive','leadCreate','liStep','xtQueue','xtCancel','xtPause','liTips','liBrief','briefRun','liFunding','liSignal','liInmail','savePaused','lisSet','lisRun','socialRun','calSave','calNew','calUpload','movePosts','deletePost','savePosted','saveScheduled','leadSettingSave','saveTpl','importLiConnections','xRun','igRun','engagerToPipeline','saveEngager'])
+if(DRY){for(const k of ['write','jobCall','lbtSet','xgSet','xgDraft','xgRun','sigAct','leadSave','leadNote','leadNoteDelete','leadArchive','leadCreate','liStep','xtQueue','xtCancel','xtPause','liTips','liBrief','briefRun','liFunding','liSignal','liInmail','savePaused','lisSet','lisRun','socialRun','calSave','calNew','calUpload','movePosts','deletePost','savePosted','saveScheduled','leadSettingSave','saveTpl','importLiConnections','xRun','igRun','engagerToPipeline','saveEngager'])
   if(typeof AK[k]==='function'){const name=k;AK[k]=async(...a)=>{console.log('[dry run]',name,a);L.toast('Dry run: '+name+' (not saved)');return true;};}
   for(const k of ['save','signal','signalDel','set','touch','merge','postAdd','postSet','postPosted','intel','intelMany'])
     if(AK.gtm&&typeof AK.gtm[k]==='function'){const name='gtm.'+k;AK.gtm[k]=async(...a)=>{console.log('[dry run]',name,a);L.toast('Dry run: '+name+' (not saved)');return true;};}}

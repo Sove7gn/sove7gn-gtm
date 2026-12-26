@@ -82,7 +82,7 @@ async function intake(c: Cfg) {
   const known = new Set((have ?? []).map((x: any) => x.lead_id)), taken = new Set((have ?? []).filter((x: any) => !["skipped", "no_email", "rejected", "stopped"].includes(x.stage)).map((x: any) => x.company_key));
   const since = Date.now() - c.intake_days * 864e5, cand: any[] = []; let notUs = 0;
   for (const l of (leads ?? []) as any[]) {
-    const f = l.fields ?? {}, li = f.li ?? {}, xf = f.x ?? {}; if (known.has(l.id) || li.replied || li.stop || xf.replied || /^(in talks|call booked|proposal sent|won|lost|cold lead)$/i.test(l.stage ?? "")) continue;
+    const f = l.fields ?? {}, li = f.li ?? {}, xf = f.x ?? {}; if (known.has(l.id) || li.track === "job" || li.replied || li.stop || xf.replied || /^(in talks|call booked|proposal sent|won|lost|cold lead)$/i.test(l.stage ?? "")) continue;
     const lt = [li.req, li.dm].filter(Boolean).map((x: string) => Date.parse(x)).filter((x: number) => !isNaN(x)), xd = xdm.get(String(l.x_handle ?? "").replace(/^@/, "").toLowerCase());
     const ts = [...lt, ...(xd && !isNaN(xd.at) ? [xd.at] : [])]; if (!ts.length) continue;
     const first = Math.min(...ts); if (first < since) continue;
@@ -208,7 +208,7 @@ async function enrichOne(r: any, c: Cfg, tpl: M.Templates) {
   if (!v) { try { v = await mvCheck(email); } catch (e) { await setR({ error: "Verification failed, will retry: " + clip((e as Error).message, 100) }); return "retry"; }
     await ev(r.id, "verify", null, { email_src: src, result: v.result, sub: v.sub, credits: v.credits }); }
   if (v.result !== "ok") { await setR({ stage: "rejected", email, email_source: src, email_found_at: now(), verify_result: v.result, verify_sub: v.sub, verified_at: now(), error: "Verification: " + v.result + (v.sub ? " (" + v.sub + ")" : "") }); return "rejected"; }
-  const d = M.buildDrafts({ name: r.name, company: r.company, funding: r.funding, one_liner: r.one_liner, channel: r.channel }, tpl, new Date(), await dropFor(r));
+  const d = M.buildDrafts({ name: r.name, company: r.company, funding: r.funding, one_liner: r.one_liner, channel: r.channel, track: r.track, job_role: r.job_role }, tpl, new Date(), await dropFor(r));
   const draft = Object.fromEntries(KEYS.map((k) => [k, d[k]])), warn = [...d.warnings, ...lintAll(draft, r.first_touch_text)];
   await setR({ stage: "ready", email, email_source: src, email_found_at: now(), verify_result: "ok", verify_sub: v.sub, verified_at: now(), tz, subject: d.subject, draft: { ...draft, has_drop: d.has_drop }, fact: d.fact, warnings: warn, error: null });
   if (r.pre_approved) { const a = await approve({ id: r.id }, r.approved_by || "approved earlier", true); if (a.error) { await setR({ error: a.error }); return "ready"; } return "queued"; }
@@ -251,7 +251,7 @@ async function approve(b: any, who: string, fromBot = false) {
   if (r.stage !== "ready") return { error: "Only a card in Ready to approve can be approved" };
   if ((r.warnings ?? []).some((w: string) => /No real fact|first name/.test(w))) return { error: "Edit the draft first: " + (r.warnings as string[]).find((w) => /No real fact|first name/.test(w)) };
   if (!r.draft?.edited) {   // the lead page may have finished since the drafts were made: email 2 uses it if it did
-    const d = M.buildDrafts({ name: r.name, company: r.company, funding: r.funding, one_liner: r.one_liner, channel: r.channel }, await templates(), new Date(), await dropFor(r));
+    const d = M.buildDrafts({ name: r.name, company: r.company, funding: r.funding, one_liner: r.one_liner, channel: r.channel, track: r.track, job_role: r.job_role }, await templates(), new Date(), await dropFor(r));
     r.draft = { ...r.draft, e2: d.e2, has_drop: d.has_drop };
   }
   const probs = lintAll(r.draft ?? {}, r.first_touch_text);
@@ -294,7 +294,7 @@ async function redraft() {
   const tpl = await templates(), { data: rows } = await db.from("crm_email_leads").select("*").eq("stage", "ready"); let n = 0;
   for (const r of rows ?? []) {
     if (r.draft?.edited) continue;
-    const d = M.buildDrafts({ name: r.name, company: r.company, funding: r.funding, one_liner: r.one_liner, channel: r.channel }, tpl, new Date(), await dropFor(r)), draft = Object.fromEntries(KEYS.map((k) => [k, d[k]]));
+    const d = M.buildDrafts({ name: r.name, company: r.company, funding: r.funding, one_liner: r.one_liner, channel: r.channel, track: r.track, job_role: r.job_role }, tpl, new Date(), await dropFor(r)), draft = Object.fromEntries(KEYS.map((k) => [k, d[k]]));
     const warn = [...d.warnings, ...lintAll(draft, r.first_touch_text)];
     await db.from("crm_email_leads").update({ subject: d.subject, draft: { ...draft, has_drop: d.has_drop }, fact: d.fact, warnings: warn, ...(warn.length ? {} : { error: null }) }).eq("id", r.id); n++;
     // (28 Nov) someone you already approved whose draft is now clean goes on to email 1 by itself, as it would have the first time

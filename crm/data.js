@@ -1474,6 +1474,21 @@ async function liFunding(){
 }
 // Signals review (14 Nov): find their LinkedIn and X, add to outreach (LinkedIn request + X Send today), trash, or restore.
 // (16 Nov) Any bot action from the CRM (catch-up add/ignore, scan): answers its JSON, or null with a toast.
+/* LinkedIn job signals (26 Dec): companies hiring for what we do, found daily by the job-signals function. Loaded only when the Signals page opens. */
+const JB={rows:[],st:null,loaded:false,loading:false,at:0,err:""};
+async function jobLoad(force){
+  if(!sb||!session||!member||JB.loading||(!force&&Date.now()-JB.at<5*6e4))return;
+  JB.loading=true;
+  try{const [a,b]=await Promise.all([sb.from("crm_job_signals").select("job_id,status,title,company,company_url,location,place,posted_at,applicants,budget,lane,score,what,problem,angle,launch,size,contact,other,contact_at,note,known,lead_id,sent_li,sent_email").in("status",["new","sent","trash"]).order("posted_at",{ascending:false}).limit(600),
+      sb.from("crm_lead_settings").select("value").eq("key","job_signals_status").maybeSingle()]);
+    if(a.error)throw a.error;JB.rows=a.data||[];JB.st=(b.data&&b.data.value)||null;JB.err="";
+  }catch(e){JB.err=String(e&&e.message||e);}
+  JB.loaded=true;JB.loading=false;JB.at=Date.now();emit();
+}
+async function jobCall(action,body){if(!sb||!canEdit())return {ok:false,msg:"Sign in first"};
+  try{const {data,error}=await sb.functions.invoke("job-signals",{body:{...(body||{}),action}});
+    if(error){let m=error.message;try{const j=await error.context.json();m=j.error||j.msg||m}catch(_){}return {ok:false,msg:m};}return data;
+  }catch(e){return {ok:false,msg:String(e&&e.message||e)};}}
 async function botCall(action,body){if(!sb||!canEdit())return null;try{const {data,error}=await sb.functions.invoke("li-bot",{body:{...(body||{}),action}});
   if(error){let m=error.message||String(error);try{const j=await error.context.json();if(j&&j.error)m=j.error}catch(_){}throw new Error(m)}
   if(action.startsWith("catchup")){const {data:cu}=await sb.from("crm_lead_settings").select("key,value").eq("key","catchup").maybeSingle();if(cu){LD.settings={...LD.settings,catchup:cu.value};emit();}}
@@ -1869,7 +1884,7 @@ window.AK={
   num,fmtK,safeUrl,xUrl,host,parseDate,cellDate,sheetSerial,fmtSerial,ago,plain,firstName,norm,median,weekStart,sameDay,dayWord,folderUrl,
   bucket,fundKind,sendable,messages,statusCells,undoCells,write,canEdit,canRestore,BRAND,signOut,mediaThumb,mediaOpen,
   postStage,minutesOf,linkKey,originalFor,copiesOf,rate,ourEng,isNew,newPosts,markSeen,ourPostLink,
-  NT,ntLoad,ntDesk,CA,compAnalyze,savePosted,saveScheduled,saveMessaged,restorePost,restoreMessaged,dmsPaused,savePaused,saveTpl,addTpl,XJ,xRun,engagerToPipeline,importLiConnections,liStep,addLikers,LIS,lisSet,lisRun,XG,xgSet,xgRun,xgLoad,xgDraft,LBT,lbtSet,lbtRun,EM,emLoad,emCall,liBrief,liTips,liFunding,liSignal,sigAct,liInmail,liInmailTest,BR,briefLoad,briefRun,XT,xtLoad,xtQueue,xtCancel,xtSet,botCall,xtActive,xtLast,xtPause,deletePost,undeletePost,addPost,movePosts,calNew,calSave,calUpload,mediaIds,saveEngager,
+  JB,jobLoad,jobCall,NT,ntLoad,ntDesk,CA,compAnalyze,savePosted,saveScheduled,saveMessaged,restorePost,restoreMessaged,dmsPaused,savePaused,saveTpl,addTpl,XJ,xRun,engagerToPipeline,importLiConnections,liStep,addLikers,LIS,lisSet,lisRun,XG,xgSet,xgRun,xgLoad,xgDraft,LBT,lbtSet,lbtRun,EM,emLoad,emCall,liBrief,liTips,liFunding,liSignal,sigAct,liInmail,liInmailTest,BR,briefLoad,briefRun,XT,xtLoad,xtQueue,xtCancel,xtSet,botCall,xtActive,xtLast,xtPause,deletePost,undeletePost,addPost,movePosts,calNew,calSave,calUpload,mediaIds,saveEngager,
   typeStats,copyNext,founderAsks,trackedPosts,whyFor,patterns,weekGrid,dmResults,viewsOf,bigFirst,compFor,
   liTracked,liState,liLoad,liMove,liKey,liAdd,liPeople,SOC,socialRun,setPersonFit,personToLead,igRun,igToLead,
   leadsLoad,leadsState,leadSetting,leadCreate,leadSave,leadArchive,RM,rmLoad,removePerson,restorePerson,isRemoved,leadNote,leadNoteDelete,leadSettingSave,leadRename,LD,
