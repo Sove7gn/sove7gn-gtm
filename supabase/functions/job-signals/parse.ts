@@ -43,7 +43,7 @@ const CUR: Record<string, string> = { "₹": "₹", rs: "₹", "rs.": "₹", inr
 const NOTPAY = /ad ?spend|spends?\b|ad budgets?|media budgets?|marketing budgets?|monthly budgets?|campaign budgets?|revenue|\bgmv\b|\barr\b|\bmrr\b|raised|funding|valuation|turnover|sales of|orders/i;
 const PAY = /salary|compensation|\bctc\b|\bpay\b|stipend|package|remuneration|\bbase\b|\bote\b|offer(ed|ing)?/i;
 const short = (n: number, cur: string) => cur === "₹" ? (n >= 1e5 ? +(n / 1e5).toFixed(1) + "L" : Math.round(n / 1e3) + "K") : n >= 1e3 ? +(n / 1e3).toFixed(1) + "K" : String(Math.round(n));
-const show = (cur: string, lo: number, hi: number): Budget => lo > 0 && hi >= lo ? { cur, lo: Math.round(lo), hi: Math.round(hi), text: cur + short(lo, cur) + (hi > lo ? " to " + cur + short(hi, cur) : "") + " a month" } : null;
+export const show = (cur: string, lo: number, hi: number): Budget => lo > 0 && hi >= lo ? { cur, lo: Math.round(lo), hi: Math.round(hi), text: cur + short(lo, cur) + (hi > lo ? " to " + cur + short(hi, cur) : "") + " a month" } : null;
 export function budget(pay: string, jd: string): Budget {
   for (const [src, trusted] of [[pay, true], [jd, false]] as [string, boolean][]) {
     const t = String(src ?? "").replace(/\s+/g, " "); if (!t) continue;
@@ -76,8 +76,9 @@ export const an = (role: string) => (/^(?:[aeio]|u(?!ser|gc|ni))/i.test(role) ? 
 export const cleanCompany = (c: string) => decode(c).replace(/\s*[([|].*$/, "").replace(/[,\s]+(inc|llc|ltd|limited|pvt\.? ltd|private limited|llp|corp|gmbh)\.?$/i, "").replace(/[,\s]+(pvt|private)\.?$/i, "").trim().slice(0, 60);
 export const firstName = (n: string) => { const w = String(n ?? "").replace(/[^\p{L}\s'-]/gu, " ").replace(/\b(dr|mr|mrs|ms|prof|ca|cs)\b/gi, " ").trim().split(/\s+/)[0] ?? ""; return w.length > 1 ? w[0].toUpperCase() + w.slice(1) : ""; };
 export function note(lane: string, name: string, company: string, title: string): string {
+  // (26 Dec, Reyansh) the hiring post, then "we can do that" and his 100M+ organic views in 30 days. B2B startups buy calls, not views.
   const f = firstName(name), who = f ? "Hey " + f + ", saw " : "Saw ", co = cleanCompany(company), start = who + co + " is hiring " + an(roleOf(title)) + ". ";
-  return start + (lane === "gtm" ? "We do that job for B2B startups as a team, from content to booked sales calls." : "We do that job for consumer brands as a team: short videos at volume, so launches get seen.") + " Would love to connect :)";
+  return start + (lane === "gtm" ? "We can do that for you as a team, from content to booked sales calls." : "We can do that for you as a team and generate 100M+ organic views on social media in 30 days.") + " Open to a quick chat?";
 }
 
 // ───────── who to write to ─────────

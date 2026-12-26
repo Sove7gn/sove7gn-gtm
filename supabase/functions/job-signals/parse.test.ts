@@ -18,9 +18,11 @@ Deno.test("titles", () => {
   eq(P.roleOf("Social Media Manager (Beauty &amp; Cosmetics)"), "Social Media Manager"); eq(P.roleOf("D2C Growth Lead | Remote"), "D2C Growth Lead"); eq(P.roleOf("GROWTH MARKETER"), "Growth Marketer"); eq(P.roleOf("Go-to-Market Lead"), "Go-to-Market Lead"); eq(P.roleOf("X"), "growth person");
   eq(P.an("Influencer Manager"), "an Influencer Manager"); eq(P.an("UGC Manager"), "a UGC Manager");
 });
-Deno.test("connection note fits LinkedIn's 300 characters and never promises anything", () => {
+Deno.test("connection note fits LinkedIn's 300 characters, names the opening and makes the offer", () => {
   const t = P.note("d2c", "Dr. aisha khan", "Very Long Company Name For Consumer Goods Private Limited", "Senior Influencer Marketing and Brand Manager");
   if (t.length > 300) throw new Error("too long " + t.length); if (!t.startsWith("Hey Aisha, saw Very Long Company Name For Consumer Goods is hiring a Senior")) throw new Error(t);
+  if (!/100M\+ organic views on social media in 30 days/.test(t)) throw new Error(t);
+  if (/views/.test(P.note("gtm", "Al Bo", "Foo", "Growth Lead"))) throw new Error("B2B startups are offered calls, not views");
 });
 Deno.test("who works there now", () => {
   eq(P.worksAt("Founder @ Foo Foods | ex Zomato", "FOO FOODS INDIA PVT LTD".replace(" INDIA", "")), true); eq(P.worksAt("Growth at Swiggy | ex Foo Foods", "Foo Foods"), false); eq(P.worksAt("CEO, SayaCare", "Saya Care"), true); eq(P.worksAt("Founder of Lumen", "Lume"), false);

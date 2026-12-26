@@ -147,7 +147,7 @@ const BOT_SEQ = {
 // Proof is only what Reyansh cleared (Sony Music, Kaushalya). B2B jobs (lane "gtm") get the normal bot sequence.
 const JOB_SEQ = [
   "Thanks for connecting, {first}! I reached out because {company} is hiring {a_role}.\n\nQuick question: is the goal more people seeing the brand, or more sales from the content you already have?",
-  "Asking because that's the job we do, as a team. We post short videos at volume so a brand shows up everywhere, especially around a launch.\n\nSony Music got 23M views in 30 days this way.",
+  "Asking because it changes what we'd make. The views come from volume: lots of short videos, so a brand shows up everywhere, especially around a launch.\n\nSony Music got 23M views in 30 days this way.",
   "One more example, a consumer brand this time: Kaushalya, a jewellery label, grew to 500K+ Instagram followers in 3 months with us.\n\nWant me to show you how it would look for {company}?",
   "It doesn't have to be us or the hire. Your new {role} can own the brand while we handle the volume and the views.\n\nHappy to send what the first 30 days would look like for {company}. Want it?",
   "Last one from me, {first}. If {company} has a launch coming up and you want people talking about it, reply \"launch\" and I'll pick it up.\n\nGood luck with the hire!",

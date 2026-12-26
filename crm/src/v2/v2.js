@@ -1579,6 +1579,10 @@ function jobDo(j,to){const b=V.jbBusy=V.jbBusy||{};b[j.job_id]=to;schedule();
   AK.jobCall(to==='swap'?'swap':'send',{id:j.job_id,to}).then(r=>{delete b[j.job_id];const ok=!!(r&&r.ok);L.toast(j.company+': '+((r&&(r.msg||r.error))||'didn’t work, try again'),null,!ok);
     if(ok){if(to==='trash')j.status='trash';if(to==='back')j.status='new';if(to==='li'||to==='email'){j.status='sent';j[to==='li'?'sent_li':'sent_email']=j[to==='li'?'sent_li':'sent_email']||new Date().toISOString();}
       if(to==='swap'){const c=j.contact;j.contact=j.other;j.other=c;AK.jobLoad(true);}}schedule();});}
+// What the job pays, as rupees a month (top of the range), so India, US, UK and UAE jobs can be compared. est = our estimate, the post didn't say.
+const jobPay=j=>{const est=!j.budget,hi=+(est?j.est_hi:j.budget_hi)||0;if(!hi)return null;const k={'$':1,'£':1.3,'€':1.1,'AED':1/3.67}[j.budget_cur];return{est,text:est?j.est:j.budget,inr:k?hi*k*fxRate():hi,foreign:!!k};};
+const inrS=v=>v>=1e5?'₹'+(+(v/1e5).toFixed(1))+'L':'₹'+Math.round(v/1e3)+'K';
+const PAYB=[['all','Any budget',0,Infinity],['a','Under ₹50K',0,5e4],['b','₹50K to ₹2L',5e4,2e5],['c','₹2L to ₹5L',2e5,5e5],['d','₹5L and up',5e5,Infinity]];
 function sigJobsHtml(J){
   const JB=AK.JB,st=JB.st||{};if(!JB.loaded)return '<div class="empty" style="padding:60px 0">Loading jobs…</div>';
   if(JB.err)return '<div class="errline">Couldn’t load the jobs: '+esc(JB.err)+'</div>';
@@ -1587,11 +1591,16 @@ function sigJobsHtml(J){
   let h='<div class="bar" style="margin-bottom:6px">'+[['d2c','Consumer brands'],['gtm','B2B startups'],['sent','Sent'],['old','Older than a week'],['trash','Trashed']].map(([k,l])=>'<button type="button" class="chip'+(fl===k?' on':'')+'"'+act(()=>{V.f.sigL=k;V.more.sigJ=false;schedule();})+'>'+esc(l)+' '+n(k)+'</button>').join('')
     +'<span class="sp"></span><span class="meta">'+(st.at?'Checked '+esc(since(st.at))+' · '+(st.seen||0)+' jobs seen, '+(st.judged||0)+' read, '+(st.kept||0)+' matched':'First check is tomorrow at 9:30')+'</span></div>'
     +(st.error?'<div class="note" style="margin-bottom:8px;color:#B45309">Last check: '+esc(st.error)+'</div>':'');
-  const R=J.filter(V1[fl]).sort((a,b)=>(b.contact?1:0)-(a.contact?1:0)||(b.score||0)-(a.score||0)||ms(b.posted_at)-ms(a.posted_at));
-  if(!R.length)return h+'<div class="empty">'+(fl==='sent'?'Nobody sent yet.':fl==='trash'?'Nothing trashed.':'Nothing here right now. New jobs come in every morning.')+'</div>';
-  const day=d=>{const x=Math.floor((Date.now()-ms(d))/D);return x<=0?'today':x===1?'yesterday':x+' days ago';};
+  const pb=PAYB.find(b=>b[0]===V.f.sigP)||PAYB[0],stated=!!V.f.sigS,byPay=V.f.sigO==='pay',R0=J.filter(V1[fl]);
+  const inB=(j,b)=>{const p=jobPay(j);if(stated&&(!p||p.est))return false;return b[0]==='all'||!!p&&p.inr>=b[2]&&p.inr<b[3];};
+  h+='<div class="bar" style="margin:8px 0 12px"><b style="font-size:13px">Budget a month</b>'+PAYB.map(b=>'<button type="button" class="chip'+(pb===b?' on':'')+'"'+act(()=>{V.f.sigP=b[0];V.more.sigJ=false;schedule();})+'>'+esc(b[1])+' '+R0.filter(j=>inB(j,b)).length+'</button>').join('')
+    +'<label class="meta" style="display:inline-flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox"'+(stated?' checked':'')+chg(e=>{V.f.sigS=e.target.checked;schedule();})+'>Only pay stated in the post</label><span class="sp"></span>'
+    +'<select class="in" style="width:auto" aria-label="Sort jobs"'+chg(e=>{V.f.sigO=e.target.value;schedule();})+'><option value="fit"'+(byPay?'':' selected')+'>Best match first</option><option value="pay"'+(byPay?' selected':'')+'>Highest budget first</option></select></div>';
+  const R=R0.filter(j=>inB(j,pb)).sort((a,b)=>byPay?((jobPay(b)||{}).inr||0)-((jobPay(a)||{}).inr||0):(b.contact?1:0)-(a.contact?1:0)||(b.score||0)-(a.score||0)||ms(b.posted_at)-ms(a.posted_at));
+  if(!R.length)return h+'<div class="empty">'+(R0.length?'No jobs in this budget. Pick another range.':fl==='sent'?'Nobody sent yet.':fl==='trash'?'Nothing trashed.':'Nothing here right now. New jobs come in every morning.')+'</div>';
+  const payTag=j=>{const p=jobPay(j);return p?tagc((p.est?'Likely ':'Pays ')+p.text+(p.foreign?' (up to '+inrS(p.inr)+')':'')+(p.est?', our estimate':''),p.est?'#6B7280':'#059669'):'';},day=d=>{const x=Math.floor((Date.now()-ms(d))/D);return x<=0?'today':x===1?'yesterday':x+' days ago';};
   h+=R.slice(0,V.more.sigJ?600:40).map(j=>{const c=j.contact,o=j.other,busy=(V.jbBusy||{})[j.job_id],a=avc(j.company);
-    const tags=[j.budget?tagc('Pays '+j.budget,'#059669'):'',j.launch?tagc('Launch: '+clipS(j.launch,60),'#EA580C'):'',tagc(j.location,'#6B7280'),j.known?tagc(j.known,'#7C3AED'):''].filter(Boolean).join(' ');
+    const tags=[payTag(j),j.launch?tagc('Launch: '+clipS(j.launch,60),'#EA580C'):'',tagc(j.location,'#6B7280'),j.known?tagc(j.known,'#7C3AED'):''].filter(Boolean).join(' ');
     const btns=!canEdit()?'':busy?'<span class="meta">Working…</span>':fl==='trash'?btn('Put back',()=>jobDo(j,'back'),'sm ghost'):
       c?(j.sent_li?'<span class="meta">✓ LinkedIn</span>':btn('LinkedIn request',()=>jobDo(j,'li'),'sm pri'))+(j.sent_email?'<span class="meta">✓ Email</span>':btn('Email',()=>jobDo(j,'email'),'sm'))+(j.status==='new'?btn('Trash',()=>jobDo(j,'trash'),'sm ghost'):'')
       :'<span class="meta">'+(j.contact_at?'Nobody found for sure':'Finding who to write to…')+'</span>'+btn('Trash',()=>jobDo(j,'trash'),'sm ghost');
@@ -1603,7 +1612,7 @@ function sigJobsHtml(J){
       +'<div style="font-size:13px;margin-top:8px;line-height:1.5"><b>They need:</b> '+esc(j.problem||'')+'<br><b>We’d do:</b> '+esc(j.angle||'')+'</div>'
       +(c?'<div style="font-size:13px;margin-top:8px"><b>Write to:</b> <a href="'+esc(c.url)+'" target="_blank" rel="noopener">'+esc(c.name)+' ↗</a> <span class="meta">'+esc([c.how,clipS(c.headline,70)].filter(Boolean).join(' · '))+'</span>'
         +(o&&j.status==='new'&&canEdit()?' <button type="button" class="lnk"'+act(()=>jobDo(j,'swap'))+'>or '+esc(o.name)+' ('+esc(String(o.how||'').toLowerCase())+')</button>':'')+'</div>'
-        +(j.note?'<details style="margin-top:6px"><summary class="meta" style="cursor:pointer">See the LinkedIn note</summary><div class="note" style="margin-top:4px">'+esc(j.note)+'</div></details>':''):'')+'</div>'
+        +(j.note?'<div class="note" style="margin-top:6px"><b>LinkedIn note:</b> '+esc(j.note)+'</div>':''):'')+'</div>'
       +'<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">'+btns+'</div></div>';}).join('')
     +(R.length>40&&!V.more.sigJ?btn('Show all '+R.length,()=>{V.more.sigJ=true;schedule();},'sm ghost'):'');
   return h;

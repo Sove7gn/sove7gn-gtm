@@ -1479,7 +1479,7 @@ const JB={rows:[],st:null,loaded:false,loading:false,at:0,err:""};
 async function jobLoad(force){
   if(!sb||!session||!member||JB.loading||(!force&&Date.now()-JB.at<5*6e4))return;
   JB.loading=true;
-  try{const [a,b]=await Promise.all([sb.from("crm_job_signals").select("job_id,status,title,company,company_url,location,place,posted_at,applicants,budget,lane,score,what,problem,angle,launch,size,contact,other,contact_at,note,known,lead_id,sent_li,sent_email").in("status",["new","sent","trash"]).order("posted_at",{ascending:false}).limit(600),
+  try{const [a,b]=await Promise.all([sb.from("crm_job_signals").select("job_id,status,title,company,company_url,location,place,posted_at,applicants,budget,budget_cur,budget_lo,budget_hi,est,est_lo,est_hi,lane,score,what,problem,angle,launch,size,contact,other,contact_at,note,known,lead_id,sent_li,sent_email").in("status",["new","sent","trash"]).order("posted_at",{ascending:false}).limit(600),
       sb.from("crm_lead_settings").select("value").eq("key","job_signals_status").maybeSingle()]);
     if(a.error)throw a.error;JB.rows=a.data||[];JB.st=(b.data&&b.data.value)||null;JB.err="";
   }catch(e){JB.err=String(e&&e.message||e);}
